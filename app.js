@@ -40,6 +40,7 @@ const speedGroup = s => s === 'classical' || s === 'daily' || s === 'corresponde
 
 /* ---------- Engine: one Stockfish worker, urgent jobs first ---------- */
 const winChance = cp => 100 / (1 + Math.exp(-0.00368208 * Math.max(-1000, Math.min(1000, cp))));
+const chances = m => m.mate > 0 ? 100 : m.mate < 0 ? 0 : Math.round(m.wp);   // for display: a forced mate is certain
 class Engine {
   constructor() { this.jobs = []; this.job = null; }
   start() {
@@ -641,7 +642,7 @@ async function answer(uci) {
   };
   list.forEach((u, i) => {
     const row = button('', () => open(u), 'row'), who = u === uci && u === p.played ? (p.shared ? ' (you, and in the game)' : ' (you, now and in the game)') : u === uci ? (p.shared ? ' (you)' : ' (you, now)') : u === p.played ? (p.shared ? ' (played in the game)' : ' (you, in the game)') : '';
-    row.append(el('span', (i < 3 ? `${i + 1}. ` : '') + san(p.fen, u) + who), el('span', `${verdict(loss(u))[0]} · ${Math.round(moves.get(u).wp)}%`, verdict(loss(u))[1])); rows.set(u, row); out.append(row);
+    row.append(el('span', (i < 3 ? `${i + 1}. ` : '') + san(p.fen, u) + who), el('span', `${verdict(loss(u))[0]} · ${chances(moves.get(u))}%`, verdict(loss(u))[1])); rows.set(u, row); out.append(row);
   });
   if (!p.shared) { const a = el('a', `Open the game on ${session.site === 'lichess' ? 'Lichess' : 'Chess.com'}`); a.href = p.game.url(p.ply); a.onclick = () => count('review-game'); a.target = '_blank'; a.rel = 'noopener'; out.append(a); }
   const go = button('Next puzzle', nextPuzzle, 'primary');
