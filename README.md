@@ -1,4 +1,4 @@
-# Puzzles from your own blunders
+# Chess Rewind
 
 Enter a Lichess or Chess.com username and practice positions you got wrong in real games: **https://jadenstock.github.io/chess-blunders/**
 

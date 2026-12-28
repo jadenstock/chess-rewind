@@ -270,6 +270,7 @@ function resetGesture() {
     gesture.piece.style.transform = '';
     gesture.start.classList.remove('dragging');
   }
+  gesture?.target?.classList.remove('drop');
   gesture = null; paint();
 }
 function squareAt(e) {
@@ -284,14 +285,18 @@ board.onpointerdown = e => {
   if (!start) return;
   board.setPointerCapture(e.pointerId);
   gesture = { id: e.pointerId, a, start, right: e.button === 2, x: e.clientX, y: e.clientY,
-    piece: start.matches('.movable') && start.firstChild };
+    piece: start.matches('.movable') && start.querySelector('img') };
 };
 board.onpointermove = e => {
   const g = gesture; if (!g || g.id !== e.pointerId) return;
   const b = squareAt(e);
   if (g.right) return paint(b < 0 ? null : [g.a, b]);
   const dx = e.clientX - g.x, dy = e.clientY - g.y;
-  if (g.piece && Math.hypot(dx, dy) > 4) {
+  if (g.piece && (g.dragging || Math.hypot(dx, dy) > 4)) {
+    g.dragging = true;
+    g.target?.classList.remove('drop');
+    g.target = board.children[b];
+    g.target?.classList.add('drop');
     g.start.classList.add('dragging');
     g.piece.style.transform = `translate(${dx}px,${dy}px)`;
   }
@@ -324,7 +329,9 @@ function draw() {
     b.type = 'button'; b.dataset.sq = sq; b.setAttribute('aria-label', sq + (p ? ` ${p.color === 'w' ? 'white' : 'black'} ${NAMES[p.type]}` : ''));
     if (p) { const i = el('img'); i.src = `pieces/${p.color}${p.type.toUpperCase()}.svg`; i.alt = ''; b.append(i); }
     if (state === 'play' && p?.color === shown.turn()) b.classList.add('movable');
-    b.onclick = e => { if (!e.detail) click(sq); }; board.append(b); if (sq === focus) b.focus();
+    if (x === 0) b.append(el('span', sq[1], 'rank'));
+    if (y === 7) b.append(el('span', sq[0], 'file'));
+    b.onclick = e => { if (!e.detail) click(sq); }; board.append(b); if (sq === focus) b.focus({ preventScroll: true });
   }
 }
 function click(sq) {
@@ -463,7 +470,7 @@ function status(text, error) {
   if (!s) { box.textContent = summary; return; }
   if (!cur && s.error && !s.found) return status(s.error.message, true);
   if (!cur && s.finished) return status(!s.total ? 'No standard games found for this player.' : s.found ? 'That is every position found in your games. Press Get puzzles to go again.' : 'No matching mistakes found. Try another phase or loosen the filters.');
-  if (!cur) return status(s.total ? `Looking for your blunders… ${s.scanned} game${s.scanned === 1 ? '' : 's'} checked` : 'Loading games…');
+  if (!cur) return status(s.total ? `Finding puzzles… ${s.scanned} game${s.scanned === 1 ? '' : 's'} checked` : 'Loading games…');
   box.textContent = (summary ? summary + ' · ' : '') + `${s.found} position${s.found === 1 ? '' : 's'} found so far`;
 }
 $('form').onsubmit = e => {

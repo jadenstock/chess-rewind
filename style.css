@@ -40,3 +40,11 @@ fieldset{grid-column:1/-1;border:0;padding:0;margin:4px 0 0;display:flex;flex-wr
   #options,#status{clear:both}
   #options{padding-top:8px}
 }
+#board{container-type:inline-size}
+#board .rank,#board .file{position:absolute;font:bold clamp(10px,2.4cqw,15px)/1 system-ui;pointer-events:none;color:#304b39;text-shadow:0 0 2px var(--light)}
+#board .d span{color:#fff;text-shadow:0 0 2px #294533}
+#board .rank{top:2px;left:2px}
+#board .file{bottom:2px;right:2px}
+#board .dragging{overflow:visible}
+#board .dragging img{position:relative;z-index:1}
+#board .drop{outline:3px solid #e0a526;outline-offset:-3px}

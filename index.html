@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; connect-src 'self' https://lichess.org https://api.chess.com; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Chess puzzles from your own blunders</title>
+<title>Chess Rewind · Personalized chess puzzles</title>
 <meta name="description" content="Enter your Lichess or Chess.com username and practice the positions you got wrong. No account needed.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>♟️</text></svg>">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <main>
 <header>
-  <h1>Puzzles from your own blunders</h1>
-  <p id="intro">Enter your username and get positions you got wrong in real games. Try a move, ask for a hint or step through the best line.</p>
+  <h1>Chess Rewind</h1>
+  <p id="intro">Turn your own games into chess puzzles. What would you play the second time around?</p>
   <form id="form">
     <label for="user">Username</label>
     <input id="user" placeholder="Username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40" required>
@@ -48,6 +48,6 @@
   <p>Uses <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a>, <a href="https://github.com/jhlywa/chess.js">chess.js</a> and Colin M.L. Burnett's chess pieces. Free software under the GPL: <a href="https://github.com/jadenstock/chess-blunders">source code</a>.</p>
 </footer>
 </main>
-<script type="module" src="app.js?v=5"></script>
+<script type="module" src="app.js?v=6"></script>
 </body>
 </html>
