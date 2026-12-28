@@ -1,4 +1,5 @@
 import { Chess } from './vendor/chess.js';
+import * as teach from './teach.js?v=1';
 
 const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
@@ -24,7 +25,7 @@ const OPTIONS = {
   rating: ['Favor games near my current rating', [[0, 'Off'], [200, 'A little'], [100, 'Normal'], [50, 'Strongly']]],
   cost: ['Favor costly mistakes', [[0, 'Off'], [1, 'Normal'], [2, 'Strongly']]],
   least: ['Smallest mistake to include', [[10, '10% win chance lost'], [15, '15% win chance lost'], [20, '20% win chance lost'], [30, '30% win chance lost']]],
-  strict: ['Move scoring', [[.6, 'Forgiving'], [1, 'Normal'], [1.6, 'Strict']]],
+  strict: ['How strictly to judge moves', [[.6, 'Forgiving'], [1, 'Normal'], [1.6, 'Strict']]],
 };
 const SPEEDS = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', long: 'Classical and daily' };
 const DEFAULTS = { phase: 'all', recent: 120, rating: 100, cost: 1, least: 15, strict: 1, speeds: Object.keys(SPEEDS) };
@@ -267,15 +268,16 @@ class Session {
 
 /* ---------- Board and quiz ---------- */
 const NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
-let session = null, cur = null, sel = null, state = 'idle', shown = null, marks = {}, answered = 0, points = 0, turn = 0;
+let session = null, cur = null, sel = null, state = 'idle', shown = null, marks = {}, answered = 0, firsts = 0, turn = 0;
 const mark = (uci, cls) => uci ? { [uci.slice(0, 2)]: cls, [uci.slice(2, 4)]: cls } : {};
 const board = $('board'), ctx = $('arrows').getContext('2d');
+let drill = null;                                               // set while the player answers for the opponent
 let gesture, arrows = [];
 function paint(preview) {
   ctx.clearRect(0, 0, 800, 800);
-  ctx.fillStyle = 'rgba(232,113,12,.85)';
+  ctx.fillStyle = ctx.strokeStyle = 'rgba(232,113,12,.85)'; ctx.lineWidth = 7;
   for (const [a, b] of preview ? [...arrows, preview] : arrows) {
-    if (a === b) continue;
+    if (a === b) { ctx.beginPath(); ctx.arc(a % 8 * 100 + 50, Math.floor(a / 8) * 100 + 50, 45, 0, 2 * Math.PI); ctx.stroke(); continue; }
     const dx = (b % 8 - a % 8) * 100, dy = (Math.floor(b / 8) - Math.floor(a / 8)) * 100;
     const d = Math.hypot(dx, dy);
     ctx.save(); ctx.translate(a % 8 * 100 + 50, Math.floor(a / 8) * 100 + 50);
@@ -291,6 +293,7 @@ function resetGesture() {
     gesture.start.classList.remove('dragging');
   }
   gesture?.target?.classList.remove('drop');
+  for (const b of gesture?.lit || []) b.classList.remove('to');
   gesture = null; paint();
 }
 function squareAt(e) {
@@ -313,12 +316,18 @@ board.onpointermove = e => {
   if (g.right) return paint(b < 0 ? null : [g.a, b]);
   const dx = e.clientX - g.x, dy = e.clientY - g.y;
   if (g.piece && (g.dragging || Math.hypot(dx, dy) > 4)) {
-    g.dragging = true;
+    if (!g.dragging) {
+      g.dragging = true;
+      const to = shown.moves({ square: g.start.dataset.sq, verbose: true }).map(m => m.to);
+      g.lit = [...board.children].filter(b => to.includes(b.dataset.sq) && !b.classList.contains('to'));
+      for (const b of g.lit) b.classList.add('to');
+      const r = g.start.getBoundingClientRect(); g.cx = r.left + r.width / 2; g.cy = r.top + r.height / 2;
+    }
     g.target?.classList.remove('drop');
     g.target = board.children[b];
     g.target?.classList.add('drop');
     g.start.classList.add('dragging');
-    g.piece.style.transform = `translate(${dx}px,${dy}px)`;
+    g.piece.style.transform = `translate(${e.clientX - g.cx}px,${e.clientY - g.cy}px)`;      // centered on the pointer, so it lands where it looks
   }
 };
 board.onlostpointercapture = e => { if (gesture?.id === e.pointerId) resetGesture(); };
@@ -328,7 +337,7 @@ board.onpointerup = e => {
   if (b < 0) return;
   if (g.right) {
     const i = arrows.findIndex(([from, to]) => from === g.a && to === b);
-    if (i >= 0) arrows.splice(i, 1); else if (g.a !== b) {
+    if (i >= 0) arrows.splice(i, 1); else {
       arrows.push([g.a, b]);
       if (cur && !cur.usedArrow) { cur.usedArrow = true; count('board-arrow'); }
     }
@@ -343,6 +352,7 @@ board.onpointerup = e => {
 };
 function draw() {
   arrows = []; resetGesture();
+  $('analyze').href = `https://lichess.org/analysis/standard/${shown.fen().replaceAll(' ', '_')}?color=${cur.game.color}`;   // always the position on the board
   const board = $('board'), focus = document.activeElement?.dataset?.sq, flip = cur.game.color === 'black';
   const targets = sel ? shown.moves({ square: sel, verbose: true }).map(m => m.to) : [];
   board.textContent = '';
@@ -363,11 +373,10 @@ function click(sq, dragged = false) {
     const ms = shown.moves({ square: sel, verbose: true }).filter(m => m.to === sq);
     if (ms.length) {
       count(dragged ? 'move-drag' : 'move-select');
-      sel = null; answer((ms.find(m => m.promotion === 'q') || ms[0]).lan); return; }
+      sel = null; (drill ? tryReply : answer)((ms.find(m => m.promotion === 'q') || ms[0]).lan); return; }
   }
   const p = shown.get(sq); sel = p && p.color === shown.turn() && sel !== sq ? sq : null; draw();
 }
-const score = loss => Math.max(0, Math.min(100, Math.round(103.1668 * Math.exp(-0.04354 * loss * settings.strict) - 3.1669)));
 const verdict = (l, x = l * settings.strict) => x <= 1 ? ['Best move', 'g'] : x <= 5 ? ['Good move', 'g'] : x <= 10 ? ['Not quite', 'y'] : x <= 20 ? ['Mistake', 'r'] : ['Blunder', 'r'];
 function sanLine(fen, pv, n) {
   const c = new Chess(fen), out = [];
@@ -380,7 +389,7 @@ function sanLine(fen, pv, n) {
 const san = (fen, u) => sanLine(fen, [u], 1)[0]?.replace(/^\d+\.+ /, '') ?? u;
 
 async function next() {
-  const s = session, t = ++turn; state = 'wait'; sel = null; clearLink();
+  const s = session, t = ++turn; state = 'wait'; sel = null; drill = viewer = null; clearLink();
   if (!s) {                                                  // came from a shared link
     cur = null; $('play').hidden = true;
     if ($('user').value.trim()) $('form').requestSubmit(); else { $('intro').hidden = false; status('Enter your username to get puzzles from your own games.'); $('user').focus(); }
@@ -416,11 +425,12 @@ function recordAttempt(p, uci) {
     box.append(el('span', san(p.fen, move) + (times > 1 ? ' ×' + times : '') + original));
   }
 }
+const heading = p => `${p.game.color === 'white' ? 'White' : 'Black'} to move. What do you play?`;
 function show(p) {
-  cur = p; shown = new Chess(p.fen); marks = mark(p.last, 'last'); state = 'play';
-  p.evaluations = null; p.missed = null;
+  cur = p; shown = new Chess(p.fen); marks = mark(p.last, 'last'); state = 'play'; drill = viewer = null;
+  p.evaluations = null; p.missed = null; p.hints = 0; p.replies = new Map();
   p.lines = engine.look(p.fen, 600000, Math.min(4, shown.moves().length), true).catch(() => []);
-  $('play').hidden = false; $('turn').textContent = `${p.game.color === 'white' ? 'White' : 'Black'} to move. What do you play?`;
+  $('play').hidden = false; $('turn').textContent = heading(p);
   $('meta').textContent = phaseOf(p.fen) + ' · Move ' + shown.moveNumber() + ' · ' + (p.shared ? 'Shared position' : p.game.speed);
   $('game-details').hidden = !!p.shared;
   $('game-date').textContent = '';
@@ -439,18 +449,118 @@ function show(p) {
   $('result').replaceChildren(); playControls(p); draw(); status();
 }
 function playControls(p) {
-  const hint = button('Hint', async () => {
+  const hint = button(p.hints ? 'Another hint' : 'Hint', async () => {
     hint.disabled = true;
     const [line] = await p.lines;
-    if (cur !== p || state !== 'play' || !hint.isConnected) return;
+    if (cur !== p || state !== 'play' || drill || !hint.isConnected) return;
     if (!line?.pv.length) return analysisFailed();
     count('puzzle-hint');
-    const sq = line.pv[0].slice(0, 2);
+    const sq = line.pv[0].slice(0, 2), idea = p.hints ? null : teach.theme(p.fen, line);
+    p.hints = idea ? 1 : 2;
+    if (idea) { $('result').append(el('p', idea)); hint.textContent = 'Another hint'; hint.disabled = false; return; }
     sel = null; marks = { ...mark(p.last, 'last'), [sq]: 'hint' };
     $('result').append(el('p', `Try moving the ${NAMES[shown.get(sq).type]} on ${sq}.`));
     draw();
   });
-  $('controls').replaceChildren(hint, button('Show me', () => answer(null)), button('Skip', skip), shareButton(p));
+  hint.disabled = p.hints === 2;
+  const ask = p.missed ? [button('Why not my move?', () => why(p), 'primary')] : [];
+  $('controls').replaceChildren(...ask, hint, button('Show me', () => answer(null)), button('Skip', skip), shareButton(p));
+}
+const after = (fen, u) => { const c = new Chess(fen); c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); return c; };
+const lessonBox = l => { const d = el('div', null, 'lesson'); d.append(el('p', l.what), el('p', 'Next time: ' + l.remember, 'remember')); return d; };
+/* ---------- Playing through a line: click a move, use the buttons, or press the arrow keys ---------- */
+let viewer = null;
+function openLine(fen, pv, at, tone) {
+  const sans = sanLine(fen, pv, 8), box = el('div', null, 'line');
+  const v = viewer = { at, n: sans.length, box, back: button('◀ Back', () => v.go(v.at - 1)), on: button('Forward ▶', () => v.go(v.at + 1)),
+    go(k) {
+      if (k < 0 || k > v.n) return;
+      if (k !== at && cur && !cur.reviewed) { count('review-line'); cur.reviewed = true; }
+      v.at = k; shown = new Chess(fen); sel = null;
+      for (const u of pv.slice(0, k)) shown.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
+      marks = k ? mark(pv[k - 1], k === 1 ? tone : 'last') : mark(cur.last, 'last');
+      [...box.children].forEach((b, i) => b.setAttribute('aria-current', i === k - 1));
+      v.back.disabled = !k; v.on.disabled = k === v.n; draw();
+    } };
+  sans.forEach((t, i) => box.append(button(t, () => v.go(i + 1))));
+  return v;
+}
+document.addEventListener('keydown', e => {
+  if (!viewer || !['watch', 'done'].includes(state) || e.altKey || e.ctrlKey || e.metaKey || e.target.closest('input,select,textarea')) return;
+  const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!by) return;
+  e.preventDefault(); viewer.go(viewer.at + by);
+});
+/* ---------- Why not my move? The player finds the opponent's reply to their own mistake. ---------- */
+async function why(p) {
+  const u = p.missed, t = turn, c = after(p.fen, u), name = san(p.fen, u);
+  state = 'check'; sel = null; shown = c; marks = mark(u, 'last'); draw();
+  $('controls').replaceChildren(); $('result').replaceChildren(el('p', 'Looking at replies…', 'muted'));
+  let lines = p.replies.get(u);
+  if (!lines) {
+    lines = c.isGameOver() ? [] : await engine.look(c.fen(), 300000, Math.min(3, c.moves().length), true);
+    p.replies.set(u, lines);
+  }
+  if (t !== turn || p !== cur) return;
+  if (!lines.length) {
+    $('result').replaceChildren(el('p', c.isStalemate() ? `${name} is stalemate, so the game is a draw.` : `${name} ends the game in a draw.`));
+    $('controls').replaceChildren(button('Rewind and try again', () => rewind(p), 'primary')); return;
+  }
+  const [best, info] = [...p.evaluations].sort((a, b) => b[1].wp - a[1].wp)[0];
+  const top = winChance(lines[0].cp), good = lines.filter(l => top - winChance(l.cp) <= 5);
+  drill = { p, u, name, fen: c.fen(), lines, good, top, note: '',
+    found: teach.find(p.fen, u, lines[0], { move: best, pv: info.pv, mate: info.mate }) };
+  if (good.length === 1) askReply(); else showReply(lines[0], 'several');
+}
+function askReply() {
+  const d = drill, side = shown.turn() === 'w' ? 'White' : 'Black';
+  state = 'play'; sel = null; shown = new Chess(d.fen); marks = mark(d.u, 'last');
+  $('turn').textContent = `Now you’re ${side}. Punish ${d.name}.`;
+  $('result').replaceChildren(el('p', teach.question(d.found, d.p.fen, d.u), 'ask'), el('p', d.note || 'Find your opponent’s best reply.', d.note ? 'y' : 'muted'));
+  $('controls').replaceChildren(button('Show the reply', () => showReply(d.lines[0], 'shown')), button('Rewind', () => rewind(d.p)));
+  draw();
+}
+async function tryReply(uci) {
+  const d = drill, t = turn; state = 'check'; sel = null;
+  let line = d.lines.find(l => l.pv[0] === uci);
+  const name = san(d.fen, uci);
+  shown = after(d.fen, uci); marks = mark(uci, 'last'); draw();
+  $('controls').replaceChildren(); $('result').replaceChildren(el('p', 'Checking…', 'muted'));
+  if (!line) {
+    const [r] = await engine.look(shown.fen(), 300000, 1, true);
+    if (t !== turn || d !== drill || state !== 'check') return;
+    if (r) line = { cp: -r.cp, mate: r.mate == null ? null : -r.mate, pv: [uci, ...r.pv] };
+  }
+  if (line && d.top - winChance(line.cp) <= 5) return showReply(line, 'found');
+  d.note = `${name} isn’t the strongest reply. Try another.`;
+  shown = new Chess(d.fen); askReply();
+}
+function showReply(line, how) {
+  const d = drill, p = d.p, me = p.fen.split(' ')[1], main = line === d.lines[0], pv = line.pv.slice(0, 7), reply = san(d.fen, pv[0]);
+  state = 'watch'; sel = null;
+  $('turn').textContent = `Why not ${d.name}?`;
+  const head = how === 'found' ? `Yes, ${reply}` : how === 'several' ? `Several replies are good, such as ${reply}` : `The reply is ${reply}`;
+  const l = main && !teach.missed(d.found?.label) ? teach.lesson(d.found) : null;
+  p.lesson = l;
+  const out = $('result'); out.replaceChildren(el('p', head, 'verdict ' + (how === 'found' ? 'g' : '')));
+  out.append(l ? lessonBox(l) : el('p', teach.outcome(p.fen, [d.u, ...pv], me, line.mate)));
+  const v = openLine(p.fen, [d.u, ...pv], 2, 'bad'), go = button('Rewind and try again', () => rewind(p), 'primary');
+  out.append(el('p', 'Click a move to jump to it.', 'muted small'), v.box);
+  $('controls').replaceChildren(go, v.back, v.on); v.go(2); go.focus({ preventScroll: true });
+}
+function rewind(p) {
+  drill = viewer = null; state = 'play'; sel = null; shown = new Chess(p.fen); marks = mark(p.last, 'last');
+  $('turn').textContent = heading(p);
+  $('result').replaceChildren(el('p', p.lesson ? 'Keep in mind: ' + p.lesson.remember : 'Same position. What would you play instead?'));
+  playControls(p); draw();
+}
+/* After solving: what the solution did that the mistake did not. Needs a verified reason. */
+function takeaway(p, uci, moves, top) {
+  const bad = [p.missed, p.played].find(u => u && u !== uci && top - moves.get(u)?.wp > 5), b = moves.get(bad), g = moves.get(uci);
+  if (!b) return null;
+  const line = { pv: b.pv.slice(1), mate: b.mate == null ? null : -b.mate };
+  const l = teach.lesson(teach.find(p.fen, bad, line, { move: uci, pv: g.pv, mate: g.mate }));
+  if (!l) return null;
+  const box = lessonBox(l); box.prepend(el('strong', `The problem with ${san(p.fen, bad)}`)); return box;
 }
 function analysisFailed() {
   count('error-analysis');
@@ -471,7 +581,7 @@ function shareButton(p) {
 const clearLink = () => { if (location.hash) history.replaceState(null, '', location.pathname + location.search); };
 function openLink() {
   const q = new URLSearchParams(location.hash.slice(1)), at = q.get('p'); if (!at) return false;
-  stop(); turn++; answered = points = 0; sel = null;
+  stop(); turn++; answered = firsts = 0; sel = null;
   try {
     const fen = at.replaceAll('_', ' '), c = new Chess(fen), legal = c.moves({ verbose: true }).map(m => m.lan);
     if (!legal.length || c.isInsufficientMaterial() || c.isAttacked(c.findPiece({ type: 'k', color: c.turn() === 'w' ? 'b' : 'w' })[0], c.turn())) throw 0;
@@ -488,7 +598,7 @@ async function answer(uci) {
   const play = u => { shown = new Chess(p.fen); shown.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); };
   if (uci) { play(uci); marks = mark(uci, 'last'); draw(); }
   $('controls').replaceChildren(); $('result').replaceChildren(el('p', 'Checking…', 'muted'));
-  const moves = p.evaluations ??= new Map((await p.lines).map(l => [l.pv[0], { wp: winChance(l.cp), pv: l.pv }]));
+  const moves = p.evaluations ??= new Map((await p.lines).map(l => [l.pv[0], { wp: winChance(l.cp), pv: l.pv, mate: l.mate }]));
   if (t !== turn || p !== cur) return;
   if (!moves.size) return analysisFailed();
   for (const u of new Set([uci, p.played])) if (u && !moves.has(u)) {
@@ -496,7 +606,7 @@ async function answer(uci) {
     const [r] = await engine.look(c.fen(), 300000, 1, true);
     if (t !== turn || p !== cur) return;
     if (!r) return analysisFailed();
-    moves.set(u, { wp: winChance(-r.cp), pv: [u, ...r.pv] });
+    moves.set(u, { wp: winChance(-r.cp), pv: [u, ...r.pv], mate: r.mate == null ? null : r.mate > 0 ? -r.mate : 1 - r.mate });
   }
   if (t !== turn || p !== cur) return;
   const ranked = [...moves].sort((a, b) => b[1].wp - a[1].wp), top = ranked[0][1].wp, loss = u => Math.max(0, top - moves.get(u).wp);
@@ -504,41 +614,43 @@ async function answer(uci) {
   if (uci) {
     const l = loss(uci), v = verdict(l);
     recordAttempt(p, uci);
-    const first = p.score == null;
+    const first = !p.tried;
     if (uci === p.played) count('attempt-original');
-    if (first) { p.score = score(l); answered++; points += p.score; status(); }
+    if (first) { p.tried = true; answered++; if (v[1] === 'g') firsts++; status(); }
     if (v[1] !== 'g') {
       count(first ? 'attempt-first-miss' : 'attempt-retry-miss');
-      p.missed = uci;
+      p.missed = uci; p.lesson = null;
       shown = new Chess(p.fen); marks = mark(p.last, 'last'); state = 'play';
       out.append(el('p', 'Not quite, try again', 'verdict y'));
       if (uci === p.played) out.append(el('p', p.shared ? 'That’s the move played in the original game.' : 'That’s the move you played in this game.'));
       playControls(p); draw(); return;
     }
     count(first ? 'solve-first' : 'solve-retry');
-    out.append(el('p', `${v[0]} · ${score(l)}/100`, 'verdict g')); marks = mark(uci, 'good');
+    out.append(el('p', v[0], 'verdict g')); marks = mark(uci, 'good');
   }
   else { count(p.attempts.size ? 'reveal-after-try' : 'reveal-direct'); out.append(el('p', `The best move is ${san(p.fen, best)}.`, 'verdict')); play(best); marks = mark(best, 'good'); }
-  const list = ranked.slice(0, 3).map(r => r[0]); for (const u of [uci, p.played]) if (u && !list.includes(u)) list.push(u);
+  const learned = takeaway(p, uci || best, moves, top); if (learned) out.append(learned);
+  const list = ranked.slice(0, 3).map(r => r[0]); for (const u of [uci, p.played, ...p.attempts.keys()]) if (u && moves.has(u) && !list.includes(u)) list.push(u);
+  out.append(el('p', 'Your winning chances after each move', 'chances'), el('p', 'Stockfish’s estimate. 50% is an even game. Click a move to see what follows.', 'muted small'));
+  const rows = new Map(), controls = $('controls');
+  const open = u => {
+    viewer?.box.remove();
+    const v = openLine(p.fen, moves.get(u).pv, 1, verdict(loss(u))[1] === 'g' ? 'good' : 'bad');
+    for (const [k, row] of rows) row.setAttribute('aria-expanded', k === u);
+    rows.get(u).after(v.box); controls.replaceChildren(go, v.back, v.on, shareButton(p)); v.go(1);
+  };
   list.forEach((u, i) => {
-    const row = el('div', null, 'row'), who = u === uci && u === p.played ? (p.shared ? ' (you, and in the game)' : ' (you, now and in the game)') : u === uci ? (p.shared ? ' (you)' : ' (you, now)') : u === p.played ? (p.shared ? ' (played in the game)' : ' (you, in the game)') : '';
-    row.append(el('span', (i < 3 ? `${i + 1}. ` : '') + san(p.fen, u) + who), el('span', `${score(loss(u))}/100`, verdict(loss(u))[1])); out.append(row);
+    const row = button('', () => open(u), 'row'), who = u === uci && u === p.played ? (p.shared ? ' (you, and in the game)' : ' (you, now and in the game)') : u === uci ? (p.shared ? ' (you)' : ' (you, now)') : u === p.played ? (p.shared ? ' (played in the game)' : ' (you, in the game)') : '';
+    row.append(el('span', (i < 3 ? `${i + 1}. ` : '') + san(p.fen, u) + who), el('span', `${verdict(loss(u))[0]} · ${Math.round(moves.get(u).wp)}%`, verdict(loss(u))[1])); rows.set(u, row); out.append(row);
   });
-  const bestPv = moves.get(best).pv, n = sanLine(p.fen, bestPv, 7).length;
-  out.append(el('p', 'Best line: ' + sanLine(p.fen, bestPv, 7).join(' ')));
-  if (p.missed) out.append(el('p', 'After your last miss · ' + sanLine(p.fen, moves.get(p.missed).pv, 5).join(' ')));
   if (!p.shared) { const a = el('a', `Open the game on ${session.site === 'lichess' ? 'Lichess' : 'Chess.com'}`); a.href = p.game.url(p.ply); a.onclick = () => count('review-game'); a.target = '_blank'; a.rel = 'noopener'; out.append(a); }
-  let at = uci === best || !uci ? 1 : 0;
-  const step = d => {
-    if (!p.reviewed && at + d >= 0 && at + d <= n) { count('review-line'); p.reviewed = true; }
-    at = Math.max(0, Math.min(n, at + d)); shown = new Chess(p.fen); for (const u of bestPv.slice(0, at)) shown.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); marks = at ? mark(bestPv[at - 1], 'good') : mark(p.last, 'last'); draw(); };
-  const go = button('Next puzzle', nextPuzzle, 'primary'); $('controls').replaceChildren(go, button('◀ Best line', () => step(-1)), button('Best line ▶', () => step(1)), shareButton(p));
-  state = 'done'; draw(); go.focus({ preventScroll: true }); status();
+  const go = button('Next puzzle', nextPuzzle, 'primary');
+  state = 'done'; open(uci || best); go.focus({ preventScroll: true }); status();
 }
 function status(text, error) {
   const s = session, box = $('status'); box.className = error ? 'error' : '';
   if (text) { box.textContent = text; return; }
-  const summary = answered ? `${answered} played · first-try average ${Math.round(points / answered)}/100` : '';
+  const summary = answered ? `${firsts} of ${answered} solved on the first try` : '';
   if (!s) { box.textContent = summary; return; }
   if (!cur && s.error && !s.found) return status(s.error.message, true);
   if (!cur && s.finished) return status(!s.total ? 'No standard games found for this player.' : s.found ? 'That is every position found in your games. Press Get puzzles to go again.' : 'No matching mistakes found. Try another phase or loosen the filters.');
@@ -553,7 +665,7 @@ $('form').onsubmit = e => {
 function startSession(user, site, reason = 'filter') {
   count('start-' + reason + (site === 'lichess' ? '-lichess' : '-chesscom'));
   stop(); clearLink();
-  const s = session = new Session(user, site); cur = null; answered = points = 0; $('intro').hidden = true;
+  const s = session = new Session(user, site); cur = null; answered = firsts = 0; $('intro').hidden = true;
   s.started = performance.now(); s.delivered = 0;
   s.changed = () => { if (s === session) status(); };
   status('Loading games…'); engine.start().then(() => s.run()).catch(err => { if (s === session) { count('error-engine'); session = null; status(err.message || 'Something went wrong. Reload the page.', true); } });

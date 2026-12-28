@@ -2,7 +2,7 @@
 
 Enter a Lichess or Chess.com username and practice positions you got wrong in real games: **https://jadenstock.github.io/chess-rewind/**
 
-No account and no server. Your browser downloads your public games, finds the blunders with Stockfish and scores the move you try.
+No account and no server. Your browser downloads your public games, finds the blunders with Stockfish and checks the move you try. After a miss you can play your opponent's reply to see why it fails. `teach.js` holds the rules behind the short explanations. They stay silent when no reason can be checked on the board.
 
 ## What gets counted
 
@@ -10,7 +10,7 @@ GoatCounter receives one page view per load and separate action counts. The app 
 
 - `start-*` counts manual, automatic and filter-triggered searches by provider. Each search that returns a puzzle gets one `ready-*` timing bucket. `feed-reached-*` counts searches that reached 5, 10 or 25 positions, including skips.
 - `puzzle-own`, `puzzle-sample` and `puzzle-shared` count displayed puzzles. `solve-first` and `attempt-first-miss` together count puzzles with a graded first move. Hints are allowed. `solve-retry` counts recoveries and `attempt-retry-miss` counts each further miss.
-- `attempt-original` and `attempt-repeat` can overlap. `reveal-direct` means Show me before a graded move. `reveal-after-try` means after a miss. Hint, skip, next, input method, game review and sharing actions have separate counts. Arrows and best-line stepping count once per puzzle.
+- `attempt-original` and `attempt-repeat` can overlap. `reveal-direct` means Show me before a graded move. `reveal-after-try` means after a miss. Hint, skip, next, input method, game review and sharing actions have separate counts. Arrows, circles and stepping through lines count once per puzzle.
 - Other categories cover settings, filters, opening panels, feedback outcomes and errors. A copied link does not imply it was sent. These are aggregate events, not a sequence of actions tied to a player.
 
 ## Credits and license
