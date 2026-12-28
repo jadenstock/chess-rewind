@@ -3,40 +3,51 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://lichess.org https://api.chess.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; connect-src 'self' https://lichess.org https://api.chess.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Chess puzzles from your own blunders</title>
 <meta name="description" content="Enter your Lichess or Chess.com username and practice the positions you got wrong. No account needed.">
-<link rel="icon" href="pieces/wN.svg">
-<link rel="stylesheet" href="style.css?v=1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>♟️</text></svg>">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <main>
 <header>
   <h1>Puzzles from your own blunders</h1>
-  <p id="intro">Enter your username and get positions you got wrong in real games. One try each, then see the best moves.</p>
+  <p id="intro">Enter your username and get positions you got wrong in real games. Try a move, ask for a hint or step through the best line.</p>
   <form id="form">
     <label for="user">Username</label>
-    <input id="user" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40" required>
+    <input id="user" placeholder="Username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40" required>
     <label for="site">Site</label>
     <select id="site"><option value="lichess">Lichess</option><option value="chesscom">Chess.com</option></select>
     <button class="primary" type="submit">Get puzzles</button>
   </form>
+  <div class="filters">
+    <label for="phase">Game phase</label>
+    <select id="phase"><option value="all">Any phase</option><option>Opening</option><option>Middlegame</option><option>Endgame</option></select>
+  </div>
+  <details id="settings">
+    <summary>Advanced settings</summary>
+    <div id="options"></div>
+    <button id="reset" type="button">Reset to defaults</button>
+  </details>
   <p id="status" role="status"></p>
 </header>
 <section id="play" hidden>
-  <div id="board"></div>
+  <div id="surface"><div id="board"></div><canvas id="arrows" width="800" height="800" aria-hidden="true"></canvas></div>
   <div id="side">
     <h2 id="turn"></h2>
     <p id="meta" class="muted"></p>
     <div id="result" aria-live="polite"></div>
     <div id="controls"></div>
+    <p class="muted" id="guide">Tap or drag to move. Right-drag to draw arrows. Click to clear.</p>
   </div>
 </section>
 <footer>
-  <p>Recent games come up more often, and so do games from when your rating was close to what it is now. Everything runs in your browser: your username goes only to Lichess or Chess.com, and nothing is saved on a server.</p>
+  <p>Your browser sends your username only to the chess site you select. It remembers your username, settings and the last 40 position fingerprints to reduce repeats. Shared links include the position and recent moves, without player names or game links.</p>
+  <p>More ways to practice your mistakes · <a href="https://blunder-board.netlify.app/">Blunder Board</a> · <a href="https://chessrank.org/blunder-puzzles">ChessRank</a> · <a href="https://flawchess.com/">FlawChess</a></p>
   <p>Uses <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a>, <a href="https://github.com/jhlywa/chess.js">chess.js</a> and Colin M.L. Burnett's chess pieces. Free software under the GPL: <a href="https://github.com/jadenstock/chess-blunders">source code</a>.</p>
 </footer>
 </main>
-<script type="module" src="app.js?v=2"></script>
+<script type="module" src="app.js?v=5"></script>
 </body>
 </html>
