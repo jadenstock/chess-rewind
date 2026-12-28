@@ -518,3 +518,10 @@ drawSettings();
 try { const m = JSON.parse(localStorage.chessBlunders); $('user').value = m.user; $('site').value = m.site; } catch {}
 window.addEventListener('hashchange', openLink);
 if (!openLink() && $('user').value) $('form').requestSubmit();
+
+// Count only public page loads. Never include the puzzle fragment or user input.
+if (location.origin === 'https://jadenstock.github.io' && location.pathname.startsWith('/chess-blunders/')) {
+  const view = new Image();
+  view.referrerPolicy = 'no-referrer';
+  view.src = 'https://chessrewind.goatcounter.com/count?p=/chess-blunders/';
+}

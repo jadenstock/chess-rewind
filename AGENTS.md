@@ -13,4 +13,4 @@ Static site, no build step. GitHub Pages serves `main`, so a push publishes to h
 - Use only exact engine scores; `lowerbound`/`upperbound` lines have cut-off moves.
 - Keep it simple: no accounts, no server, no saved progress. The browser remembers the username, settings and 40 position fingerprints for variety. Scores are session-only and count first attempts.
 - Keep asset paths relative. When `app.js` or `style.css` changes, raise its `?v=` number in `index.html`.
-- The page's security policy only allows requests to lichess.org and api.chess.com.
+- Game requests go only to lichess.org and api.chess.com. GoatCounter receives a fixed page path through a no-referrer image request on production only.

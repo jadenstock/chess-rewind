@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; connect-src 'self' https://lichess.org https://api.chess.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://chessrewind.goatcounter.com/count; connect-src 'self' https://lichess.org https://api.chess.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Chess Rewind – Chess puzzles from your own games</title>
 <meta name="description" content="Turn your Lichess or Chess.com games into free chess puzzles. Replay mistakes, get hints and compare your moves with Stockfish. No sign-up required.">
 <link rel="canonical" href="https://jadenstock.github.io/chess-blunders/">
@@ -68,11 +68,11 @@
   <h2>How does Chess Rewind find puzzles?</h2>
   <p>Stockfish runs in your browser and looks for moves that cost you a chance to win. You get the position just before your mistake. Try a different move, ask for a hint or step through the best line.</p>
   <p>Choose opening, middlegame or endgame to focus your practice. Advanced settings let you pick time controls and give more weight to recent games or bigger mistakes.</p>
-  <p>Your browser sends your username only to the chess site you select. It remembers your username, settings and the last 40 position fingerprints to reduce repeats. Shared links include the position and recent moves, without player names or game links.</p>
+  <p>Your browser sends your username only to the chess site you select. It remembers your username, settings and the last 40 position fingerprints to reduce repeats. GoatCounter counts page views without receiving the username or puzzle. Shared links include the position and recent moves, without player names or game links.</p>
   <p>More ways to practice your mistakes · <a href="https://blunder-board.netlify.app/">Blunder Board</a> · <a href="https://chessrank.org/blunder-puzzles">ChessRank</a> · <a href="https://flawchess.com/">FlawChess</a></p>
   <p>Built by <a href="https://jadenstock.github.io/">Jaden Stock</a>. Uses <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a>, <a href="https://github.com/jhlywa/chess.js">chess.js</a> and Colin M.L. Burnett's chess pieces. Free software under the GPL: <a href="https://github.com/jadenstock/chess-blunders">source code</a>.</p>
 </footer>
 </main>
-<script type="module" src="app.js?v=6"></script>
+<script type="module" src="app.js?v=7"></script>
 </body>
 </html>
