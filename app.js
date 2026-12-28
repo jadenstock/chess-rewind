@@ -55,7 +55,8 @@ class Engine {
     if (!/(lower|upper)bound/.test(line)) j.exact[k] = r;   // bounds come with cut-off lines, so prefer exact scores
   }
 }
-const engine = new Engine();
+const engine = new Engine();                                   // scores the player's answers
+const scanners = Array.from({ length: (navigator.hardwareConcurrency || 2) >= 6 ? 2 : 1 }, () => new Engine());
 
 /* ---------- Games: {id, url, moves[], color, rating, speed, time} ---------- */
 class Shown extends Error {}
@@ -112,10 +113,10 @@ function sample(list, weight) {
 }
 
 /* ---------- A session scans games in the background and collects positions ---------- */
-const QUICK = 40000, CHECK = 250000;
+const QUICK = 15000, CHECK = 250000;                           // engine positions searched: first pass, then a check of likely blunders
 class Session {
   constructor(user, site) {
-    Object.assign(this, { user, site, games: [], pool: [], recent: [], now: {}, scanned: 0, total: 0, found: 0, stopped: false, waiting: null, ended: false });
+    Object.assign(this, { user, site, games: [], pool: [], recent: [], resume: [], now: {}, scanned: 0, total: 0, found: 0, stopped: false, waiting: null, ended: false });
     this.source = (site === 'lichess' ? lichessGames : chesscomGames)(user);
   }
   async load() {                                             // read one batch; scanning can start before it finishes
@@ -137,26 +138,30 @@ class Session {
   }
   async run() {
     this.load(); await new Promise(r => this.wake = r); this.wake = null;
+    await Promise.all(scanners.map(e => this.work(e)));
+    if (this.stopped) return;
+    this.finished = true; this.deliver(); this.changed?.();
+  }
+  async work(engine) {
     while (!this.stopped) {
-      if (this.pool.length >= 15) { await new Promise(r => this.resume = r); continue; }   // enough ready: let the device rest
+      if (this.pool.length >= 15) { await new Promise(r => this.resume.push(r)); continue; }   // enough ready: let the device rest
       if (!this.games.length) {
         if (this.loading) { await this.loading; continue; }
         if (this.ended) break;
         await this.load(); continue;
       }
-      await this.scan(sample(this.games, g => relevance(g, this.now)));
+      await this.scan(sample(this.games, g => relevance(g, this.now)), engine);
       this.scanned++; this.changed?.();
     }
-    this.finished = true; this.deliver(); this.changed?.();
   }
-  async scan(g) {
+  async scan(g, engine) {
     const c = new Chess(), fens = [c.fen()], ucis = [];
     try { for (const san of g.moves) { const m = c.move(san); ucis.push(m.lan); fens.push(c.fen()); } } catch { return; }
     const mine = g.color === 'white' ? 0 : 1; let prev = null;
     for (let i = 0; i < fens.length && !this.stopped; i++) {
       const [here] = await engine.look(fens[i], QUICK); if (!here) { prev = null; continue; }
       const p = i - 1;
-      if (prev && p % 2 === mine && winChance(prev.cp) >= 25 && prev.pv[0] !== ucis[p] && winChance(prev.cp) - winChance(-here.cp) >= 15) {
+      if (prev && p % 2 === mine && winChance(prev.cp) >= 25 && prev.pv[0] !== ucis[p] && winChance(prev.cp) - winChance(-here.cp) >= 12) {
         const [a] = await engine.look(fens[p], CHECK), [b] = await engine.look(fens[i], CHECK);
         const loss = a && b ? winChance(a.cp) - winChance(-b.cp) : 0;
         if (loss >= 15 && a.pv[0] !== ucis[p] && !this.stopped) {
@@ -173,8 +178,9 @@ class Session {
     const from = this.fresh().length ? this.fresh() : [...this.pool];
     const p = from.length ? sample(from, x => x.loss * relevance(x.game, this.now)) : null;
     if (p) { this.pool.splice(this.pool.indexOf(p), 1); this.recent = [p.game.id, ...this.recent].slice(0, 4); }
-    this.resume?.(); this.resume = null; return p;
+    this.rouse(); return p;
   }
+  rouse() { for (const r of this.resume.splice(0)) r(); }
   next() { return new Promise(r => { this.waiting = r; this.deliver(); setTimeout(() => { if (this.waiting === r) this.deliver(true); }, 4000); }); }
 }
 
@@ -268,7 +274,7 @@ function status(text, error) {
 $('form').onsubmit = e => {
   e.preventDefault(); const user = $('user').value.trim().replace(/^@/, ''), site = $('site').value; if (!user) return;
   try { localStorage.chessBlunders = JSON.stringify({ user, site }); } catch {}
-  if (session) { session.stopped = true; session.resume?.(); }
+  if (session) { session.stopped = true; session.rouse(); session.wake?.(); }
   const s = session = new Session(user, site); cur = null; answered = points = 0; $('intro').hidden = true;
   s.changed = () => { if (s === session) status(); };
   status('Loading games…'); engine.start().then(() => s.run()).catch(err => { if (s === session) { session = null; status(err.message || 'Something went wrong. Reload the page.', true); } });
