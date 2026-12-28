@@ -525,3 +525,32 @@ if (location.origin === 'https://jadenstock.github.io' && location.pathname.star
   view.referrerPolicy = 'no-referrer';
   view.src = 'https://chessrewind.goatcounter.com/count?p=/chess-blunders/';
 }
+
+$('feedback-form').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.currentTarget, send = form.querySelector('button'), note = $('feedback-status');
+  if (send.disabled || form.elements.botcheck.checked) return;
+  note.className = '';
+  if (!$('message').value.trim()) {
+    note.textContent = 'Please write a message first.';
+    $('message').focus();
+    return;
+  }
+  const body = new FormData(form);
+  if (!body.get('email')) body.delete('email');
+  send.disabled = true;
+  note.textContent = 'Sending…';
+  try {
+    const response = await fetch(form.action, {
+      method: 'POST', headers: { Accept: 'application/json' }, body, referrerPolicy: 'no-referrer'
+    });
+    if (!response.ok || !(await response.json()).success) throw new Error();
+    if ($('message').value === body.get('message') && $('reply').value === (body.get('email') || '')) form.reset();
+    note.textContent = 'Thanks, your feedback was sent.';
+  } catch {
+    note.className = 'error';
+    note.textContent = 'Couldn’t send feedback. Your message is still here. Please try again.';
+  } finally {
+    send.disabled = false;
+  }
+};

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://chessrewind.goatcounter.com/count; connect-src 'self' https://lichess.org https://api.chess.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://chessrewind.goatcounter.com/count; connect-src 'self' https://lichess.org https://api.chess.com https://api.web3forms.com/submit; object-src 'none'; base-uri 'none'; form-action https://api.web3forms.com/submit">
 <title>Chess Rewind – Chess puzzles from your own games</title>
 <meta name="description" content="Turn your Lichess or Chess.com games into free chess puzzles. Replay mistakes, get hints and compare your moves with Stockfish. No sign-up required.">
 <link rel="canonical" href="https://jadenstock.github.io/chess-blunders/">
@@ -29,7 +29,7 @@
 }
 </script>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>♟️</text></svg>">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <main>
@@ -65,6 +65,22 @@
   </div>
 </section>
 <footer>
+  <details id="feedback">
+    <summary>Send feedback</summary>
+    <form id="feedback-form" action="https://api.web3forms.com/submit" method="post">
+      <input type="hidden" name="access_key" value="b300db45-0bcc-4f62-b22b-447b194acac8">
+      <input type="hidden" name="subject" value="Chess Rewind feedback">
+      <input type="hidden" name="from_name" value="Chess Rewind">
+      <input type="checkbox" name="botcheck" hidden tabindex="-1" autocomplete="off">
+      <label for="message">What could be better?</label>
+      <textarea id="message" name="message" rows="4" required maxlength="5000"></textarea>
+      <label for="reply">Email (optional, if you’d like a reply)</label>
+      <input id="reply" type="email" name="email" autocomplete="email" maxlength="200">
+      <span>Web3Forms sends your feedback to Jaden. No game or username is attached.</span>
+      <button type="submit" class="primary">Send feedback</button>
+      <span role="status" id="feedback-status"></span>
+    </form>
+  </details>
   <h2>How does Chess Rewind find puzzles?</h2>
   <p>Stockfish runs in your browser and looks for moves that cost you a chance to win. You get the position just before your mistake. Try a different move, ask for a hint or step through the best line.</p>
   <p>Choose opening, middlegame or endgame to focus your practice. Advanced settings let you pick time controls and give more weight to recent games or bigger mistakes.</p>
@@ -73,6 +89,6 @@
   <p>Built by <a href="https://jadenstock.github.io/">Jaden Stock</a>. Uses <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a>, <a href="https://github.com/jhlywa/chess.js">chess.js</a> and Colin M.L. Burnett's chess pieces. Free software under the GPL: <a href="https://github.com/jadenstock/chess-blunders">source code</a>.</p>
 </footer>
 </main>
-<script type="module" src="app.js?v=7"></script>
+<script type="module" src="app.js?v=8"></script>
 </body>
 </html>
