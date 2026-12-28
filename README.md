@@ -1,6 +1,6 @@
 # Chess Rewind
 
-Enter a Lichess or Chess.com username and practice positions you got wrong in real games: **https://jadenstock.github.io/chess-blunders/**
+Enter a Lichess or Chess.com username and practice positions you got wrong in real games: **https://jadenstock.github.io/chess-rewind/**
 
 No account and no server. Your browser downloads your public games, finds the blunders with Stockfish and scores the move you try.
 

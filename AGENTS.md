@@ -1,6 +1,6 @@
-# Chess blunders
+# Chess Rewind
 
-Static site, no build step. GitHub Pages serves `main`, so a push publishes to https://jadenstock.github.io/chess-blunders/
+Static site, no build step. GitHub Pages serves `main`, so a push publishes to https://jadenstock.github.io/chess-rewind/
 
 - Read `WORKLOG.md` before starting, and add an entry before you stop.
 - Run locally: `python3 -m http.server 8000` (opening the file directly won't load the engine).
