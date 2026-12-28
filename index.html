@@ -29,7 +29,7 @@
 }
 </script>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>♟️</text></svg>">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <main>
@@ -45,7 +45,7 @@
   </form>
   <div class="filters">
     <label for="phase">Game phase</label>
-    <select id="phase"><option value="all">Any phase</option><option>Opening</option><option>Middlegame</option><option>Endgame</option></select>
+    <select id="phase" autocomplete="off"><option value="all">Any phase</option><option>Opening</option><option>Middlegame</option><option>Endgame</option></select>
   </div>
   <details id="settings">
     <summary>Advanced settings</summary>
@@ -59,8 +59,14 @@
   <div id="side">
     <h2 id="turn"></h2>
     <p id="meta" class="muted"></p>
+    <details id="game-details" hidden>
+      <summary>Game details</summary>
+      <p id="game-date"></p>
+      <p id="ratings"></p>
+    </details>
     <div id="result" aria-live="polite"></div>
     <div id="controls"></div>
+    <div id="attempts" aria-live="polite" hidden></div>
     <p class="muted" id="guide">Tap or drag to move. Right-drag to draw arrows. Click to clear.</p>
   </div>
 </section>
@@ -84,11 +90,11 @@
   <h2>How does Chess Rewind find puzzles?</h2>
   <p>Stockfish runs in your browser and looks for moves that cost you a chance to win. You get the position just before your mistake. Try a different move, ask for a hint or step through the best line.</p>
   <p>Choose opening, middlegame or endgame to focus your practice. Advanced settings let you pick time controls and give more weight to recent games or bigger mistakes.</p>
-  <p>Your browser sends your username only to the chess site you select. It remembers your username, settings and the last 40 position fingerprints to reduce repeats. GoatCounter counts page views without receiving the username or puzzle. Shared links include the position and recent moves, without player names or game links.</p>
+  <p>Your browser sends your username only to the chess site you select. It remembers your username, settings and the last 40 position fingerprints to reduce repeats. GoatCounter counts page views and actions such as attempts, hints and skips. It receives no usernames, moves, ratings, puzzle links or feedback text. Shared links include the position and recent moves, without player names or game links.</p>
   <p>More ways to practice your mistakes · <a href="https://blunder-board.netlify.app/">Blunder Board</a> · <a href="https://chessrank.org/blunder-puzzles">ChessRank</a> · <a href="https://flawchess.com/">FlawChess</a></p>
   <p>Built by <a href="https://jadenstock.github.io/">Jaden Stock</a>. Uses <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a>, <a href="https://github.com/jhlywa/chess.js">chess.js</a> and Colin M.L. Burnett's chess pieces. Free software under the GPL: <a href="https://github.com/jadenstock/chess-rewind">source code</a>.</p>
 </footer>
 </main>
-<script type="module" src="app.js?v=9"></script>
+<script type="module" src="app.js?v=10"></script>
 </body>
 </html>

@@ -4,6 +4,20 @@ const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const button = (text, fn, cls) => { const b = el('button', text, cls); b.type = 'button'; b.onclick = fn; return b; };
 
+// Fixed categories only. Never pass user input, URLs, moves or game data.
+function count(event) {
+  if (location.origin !== 'https://jadenstock.github.io' || !location.pathname.startsWith('/chess-rewind/') ||
+      navigator.globalPrivacyControl || navigator.doNotTrack === '1') return;
+  try {
+    const hit = new Image();
+    hit.referrerPolicy = 'no-referrer';
+    const params = new URLSearchParams({ p: event || '/chess-rewind/', rnd: Math.random().toString(36).slice(2, 9) });
+    if (event) params.set('e', 'true');
+    hit.src = 'https://chessrewind.goatcounter.com/count?' + params;
+  } catch { /* Analytics must never interrupt play. */ }
+}
+count();
+
 /* ---------- Advanced settings: [value, label], default marked by DEFAULTS ---------- */
 const OPTIONS = {
   recent: ['Favor recent games', [[0, 'Off: any game equally'], [365, 'A little'], [120, 'Normal'], [30, 'Strongly']]],
@@ -18,7 +32,7 @@ const settings = { ...DEFAULTS };
 try {
   const saved = JSON.parse(localStorage.chessBlundersSettings);
   for (const k in OPTIONS) if (OPTIONS[k][1].some(o => o[0] === saved[k])) settings[k] = saved[k];
-  if ([...$('phase').options].some(o => o.value === saved.phase)) settings.phase = saved.phase;
+  // Phase applies only to this visit, including for browsers with an older saved filter.
   const sp = Object.keys(SPEEDS).filter(k => saved.speeds?.includes(k)); if (sp.length) settings.speeds = sp;
 } catch {}
 const speedGroup = s => s === 'classical' || s === 'daily' || s === 'correspondence' ? 'long' : s;
@@ -77,12 +91,14 @@ const engine = new Engine();                                   // scores the pla
 const scanners = Array.from({ length: (navigator.hardwareConcurrency || 2) >= 6 ? 2 : 1 }, () => new Engine());
 
 /* ---------- Games: {id, url, moves[], color, rating, speed, time} ---------- */
-class Shown extends Error {}
+class Shown extends Error {
+  constructor(message, category = 'data') { super(message); this.category = category; }
+}
 async function get(url, headers) {
-  let r; try { r = await fetch(url, { headers }); } catch { throw new Shown('Could not reach the chess site. Check your connection and try again.'); }
-  if (r.status === 404) throw new Shown('No player with that username. Check the spelling and the site.');
-  if (r.status === 429) throw new Shown('The chess site is asking for a pause. Wait a minute, then try again.');
-  if (!r.ok) throw new Shown(`The chess site returned an error (${r.status}). Try again later.`);
+  let r; try { r = await fetch(url, { headers }); } catch { throw new Shown('Could not reach the chess site. Check your connection and try again.', 'network'); }
+  if (r.status === 404) throw new Shown('No player with that username. Check the spelling and the site.', 'unknown-player');
+  if (r.status === 429) throw new Shown('The chess site is asking for a pause. Wait a minute, then try again.', 'rate-limit');
+  if (!r.ok) throw new Shown(`The chess site returned an error (${r.status}). Try again later.`, 'provider');
   return r;
 }
 async function* lichessGames(user) {
@@ -98,7 +114,7 @@ async function* lichessGames(user) {
         if (!line.trim()) continue;
         const g = JSON.parse(line); n++; last = g.createdAt;
         const color = g.players.white.user?.id === user.toLowerCase() ? 'white' : 'black', p = g.players[color];
-        if (g.variant === 'standard' && g.moves) yield { id: g.id, url: ply => `https://lichess.org/${g.id}/${color}#${ply}`, moves: g.moves.split(' '), color, rating: p.rating, speed: g.speed, time: g.createdAt };
+        if (g.variant === 'standard' && g.moves) yield { id: g.id, url: ply => `https://lichess.org/${g.id}/${color}#${ply}`, moves: g.moves.split(' '), color, rating: p.rating, opponent: g.players[color === 'white' ? 'black' : 'white'].rating, speed: g.speed, time: g.createdAt };
       }
       if (done) break;
     }
@@ -116,7 +132,7 @@ async function* chesscomGames(user) {
       if (g.rules !== 'chess' || !g.pgn || !settings.speeds.includes(speedGroup(g.time_class))) continue;
       const c = new Chess(); try { c.loadPgn(g.pgn); } catch { continue; }
       const color = g.white.username.toLowerCase() === user.toLowerCase() ? 'white' : 'black';
-      n++; yield { id: g.url, url: () => g.url, moves: c.history(), color, rating: g[color].rating, speed: g.time_class, time: g.end_time * 1000 };
+      n++; yield { id: g.url, url: () => g.url, moves: c.history(), color, rating: g[color].rating, opponent: g[color === 'white' ? 'black' : 'white'].rating, speed: g.time_class, time: g.end_time * 1000 };
     }
     if (n >= 100) { n = 0; yield null; }
   }
@@ -166,7 +182,11 @@ class Session {
           this.now[value.speed] ??= value.rating; this.games.push(value); this.total++;
           if (this.games.length === 20) this.wake?.();
         }
-      } catch (e) { this.ended = true; this.error = e instanceof Shown ? e : new Shown('Something went wrong while loading games. Try again.'); }
+      } catch (e) {
+        if (this.stopped) return;
+        this.ended = true; this.error = e instanceof Shown ? e : new Shown('Something went wrong while loading games. Try again.');
+        count(this.total && this.error.category === 'unknown-player' ? 'error-archive' : 'error-' + this.error.category);
+      }
       finally { this.loading = null; this.wake?.(); }
     })();
   }
@@ -308,7 +328,10 @@ board.onpointerup = e => {
   if (b < 0) return;
   if (g.right) {
     const i = arrows.findIndex(([from, to]) => from === g.a && to === b);
-    if (i >= 0) arrows.splice(i, 1); else if (g.a !== b) arrows.push([g.a, b]);
+    if (i >= 0) arrows.splice(i, 1); else if (g.a !== b) {
+      arrows.push([g.a, b]);
+      if (cur && !cur.usedArrow) { cur.usedArrow = true; count('board-arrow'); }
+    }
     paint(); return;
   }
   arrows = []; paint();
@@ -316,7 +339,7 @@ board.onpointerup = e => {
     if (!g.piece || state !== 'play') return;
     sel = g.start.dataset.sq;
   }
-  click(board.children[b].dataset.sq);
+  click(board.children[b].dataset.sq, g.a !== b);
 };
 function draw() {
   arrows = []; resetGesture();
@@ -334,11 +357,13 @@ function draw() {
     b.onclick = e => { if (!e.detail) click(sq); }; board.append(b); if (sq === focus) b.focus({ preventScroll: true });
   }
 }
-function click(sq) {
+function click(sq, dragged = false) {
   if (state !== 'play') return;
   if (sel) {
     const ms = shown.moves({ square: sel, verbose: true }).filter(m => m.to === sq);
-    if (ms.length) { sel = null; answer((ms.find(m => m.promotion === 'q') || ms[0]).lan); return; }
+    if (ms.length) {
+      count(dragged ? 'move-drag' : 'move-select');
+      sel = null; answer((ms.find(m => m.promotion === 'q') || ms[0]).lan); return; }
   }
   const p = shown.get(sq); sel = p && p.color === shown.turn() && sel !== sq ? sq : null; draw();
 }
@@ -364,16 +389,53 @@ async function next() {
   $('controls').replaceChildren(); if (!cur) $('play').hidden = true; else $('result').replaceChildren(el('p', 'Finding the next position…', 'muted'));
   const p = await s.next(); if (s !== session || t !== turn) return;
   if (!p) {
+    if (!s.error) count(s.found ? 'feed-exhausted' : s.total ? 'feed-no-matches' : 'feed-no-games');
     cur = null; $('play').hidden = true; status(); return;
   }
+  if (!s.delivered) {
+    const seconds = (performance.now() - s.started) / 1000;
+    count(seconds < 5 ? 'ready-under-5s' : seconds < 15 ? 'ready-5-15s' : 'ready-15s-plus');
+  }
+  s.delivered++;
+  if ([5, 10, 25].includes(s.delivered)) count('feed-reached-' + s.delivered);
   show(p);
+}
+function skip() { count('puzzle-skip'); next(); }
+function nextPuzzle() { count('puzzle-next'); next(); }
+
+function recordAttempt(p, uci) {
+  const attempts = p.attempts;
+  if (attempts.has(uci)) count('attempt-repeat');
+  attempts.set(uci, (attempts.get(uci) || 0) + 1);
+  const total = [...attempts.values()].reduce((a, b) => a + b, 0);
+  const box = $('attempts');
+  box.hidden = false;
+  box.replaceChildren(el('strong', 'Attempts · ' + total));
+  for (const [move, times] of attempts) {
+    const original = move === p.played ? ' · played in game' : '';
+    box.append(el('span', san(p.fen, move) + (times > 1 ? ' ×' + times : '') + original));
+  }
 }
 function show(p) {
   cur = p; shown = new Chess(p.fen); marks = mark(p.last, 'last'); state = 'play';
   p.evaluations = null; p.missed = null;
   p.lines = engine.look(p.fen, 600000, Math.min(4, shown.moves().length), true).catch(() => []);
   $('play').hidden = false; $('turn').textContent = `${p.game.color === 'white' ? 'White' : 'Black'} to move. What do you play?`;
-  $('meta').textContent = phaseOf(p.fen) + ' · ' + (p.shared ? `Shared position · move ${shown.moveNumber()}` : `Move ${shown.moveNumber()} · ${p.game.speed} game, ${new Date(p.game.time).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}`);
+  $('meta').textContent = phaseOf(p.fen) + ' · Move ' + shown.moveNumber() + ' · ' + (p.shared ? 'Shared position' : p.game.speed);
+  $('game-details').hidden = !!p.shared;
+  $('game-date').textContent = '';
+  $('ratings').textContent = '';
+  if (!p.shared) {
+    const label = session.site === 'lichess' ? 'Lichess · Started ' : 'Chess.com · Ended ';
+    $('game-date').textContent = label + new Date(p.game.time).toLocaleDateString(undefined, { dateStyle: 'medium' });
+    $('ratings').textContent = `Your rating: ${p.game.rating ?? 'unavailable'} · Opponent: ${p.game.opponent ?? 'unavailable'}`;
+  }
+  if (!p.attempts) {
+    p.attempts = new Map();
+    $('attempts').hidden = true;
+    $('attempts').replaceChildren();
+    count(p.shared ? (location.hash === $('intro').querySelector('a').hash ? 'puzzle-sample' : 'puzzle-shared') : 'puzzle-own');
+  }
   $('result').replaceChildren(); playControls(p); draw(); status();
 }
 function playControls(p) {
@@ -382,25 +444,27 @@ function playControls(p) {
     const [line] = await p.lines;
     if (cur !== p || state !== 'play' || !hint.isConnected) return;
     if (!line?.pv.length) return analysisFailed();
+    count('puzzle-hint');
     const sq = line.pv[0].slice(0, 2);
     sel = null; marks = { ...mark(p.last, 'last'), [sq]: 'hint' };
     $('result').append(el('p', `Try moving the ${NAMES[shown.get(sq).type]} on ${sq}.`));
     draw();
   });
-  $('controls').replaceChildren(hint, button('Show me', () => answer(null)), button('Skip', next), shareButton(p));
+  $('controls').replaceChildren(hint, button('Show me', () => answer(null)), button('Skip', skip), shareButton(p));
 }
 function analysisFailed() {
+  count('error-analysis');
   state = 'done';
   $('result').replaceChildren(el('p', 'Could not analyze this position.'));
-  $('controls').replaceChildren(button('Retry', () => show(cur)), button('Skip', next));
+  $('controls').replaceChildren(button('Retry', () => show(cur)), button('Skip', skip));
 }
 /* A link holds only the position, the move played and the move before it: no username or game address. */
 const linkFor = p => `${location.origin}${location.pathname}#p=${p.fen.replaceAll(' ', '_')}${p.played ? '&m=' + p.played : ''}${p.last ? '&l=' + p.last : ''}`;
 function shareButton(p) {
   const b = button('Copy link', async () => {
     const link = linkFor(p);
-    try { await navigator.clipboard.writeText(link); b.textContent = 'Link copied'; setTimeout(() => b.textContent = 'Copy link', 2000); }
-    catch { const i = el('input'); i.readOnly = true; i.value = link; i.setAttribute('aria-label', 'Link to this position'); b.replaceWith(i); i.select(); }
+    try { await navigator.clipboard.writeText(link); count('share-copied'); b.textContent = 'Link copied'; setTimeout(() => b.textContent = 'Copy link', 2000); }
+    catch { count('share-manual'); const i = el('input'); i.readOnly = true; i.value = link; i.setAttribute('aria-label', 'Link to this position'); b.replaceWith(i); i.select(); }
   });
   return b;
 }
@@ -414,7 +478,7 @@ function openLink() {
     const m = q.get('m'), l = q.get('l');
     $('intro').hidden = true;
     show({ shared: true, fen: c.fen(), played: legal.includes(m) ? m : null, last: /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(l ?? '') ? l : null, game: { color: c.turn() === 'w' ? 'white' : 'black' } });
-  } catch { cur = null; $('play').hidden = true; $('intro').hidden = false; status('That link does not contain a position that can be played.', true); }
+  } catch { count('error-link'); cur = null; $('play').hidden = true; $('intro').hidden = false; status('That link does not contain a position that can be played.', true); }
   return true;
 }
 function stop() { if (session) { session.stopped = true; session.rouse(); session.wake?.(); session = null; } }
@@ -439,16 +503,22 @@ async function answer(uci) {
   const out = $('result'), best = ranked[0][0]; out.replaceChildren();
   if (uci) {
     const l = loss(uci), v = verdict(l);
-    if (p.score == null) { p.score = score(l); answered++; points += p.score; status(); }
+    recordAttempt(p, uci);
+    const first = p.score == null;
+    if (uci === p.played) count('attempt-original');
+    if (first) { p.score = score(l); answered++; points += p.score; status(); }
     if (v[1] !== 'g') {
+      count(first ? 'attempt-first-miss' : 'attempt-retry-miss');
       p.missed = uci;
       shown = new Chess(p.fen); marks = mark(p.last, 'last'); state = 'play';
       out.append(el('p', 'Not quite, try again', 'verdict y'));
+      if (uci === p.played) out.append(el('p', p.shared ? 'That’s the move played in the original game.' : 'That’s the move you played in this game.'));
       playControls(p); draw(); return;
     }
+    count(first ? 'solve-first' : 'solve-retry');
     out.append(el('p', `${v[0]} · ${score(l)}/100`, 'verdict g')); marks = mark(uci, 'good');
   }
-  else { out.append(el('p', `The best move is ${san(p.fen, best)}.`, 'verdict')); play(best); marks = mark(best, 'good'); }
+  else { count(p.attempts.size ? 'reveal-after-try' : 'reveal-direct'); out.append(el('p', `The best move is ${san(p.fen, best)}.`, 'verdict')); play(best); marks = mark(best, 'good'); }
   const list = ranked.slice(0, 3).map(r => r[0]); for (const u of [uci, p.played]) if (u && !list.includes(u)) list.push(u);
   list.forEach((u, i) => {
     const row = el('div', null, 'row'), who = u === uci && u === p.played ? (p.shared ? ' (you, and in the game)' : ' (you, now and in the game)') : u === uci ? (p.shared ? ' (you)' : ' (you, now)') : u === p.played ? (p.shared ? ' (played in the game)' : ' (you, in the game)') : '';
@@ -457,10 +527,12 @@ async function answer(uci) {
   const bestPv = moves.get(best).pv, n = sanLine(p.fen, bestPv, 7).length;
   out.append(el('p', 'Best line: ' + sanLine(p.fen, bestPv, 7).join(' ')));
   if (p.missed) out.append(el('p', 'After your last miss · ' + sanLine(p.fen, moves.get(p.missed).pv, 5).join(' ')));
-  if (!p.shared) { const a = el('a', `Open the game on ${session.site === 'lichess' ? 'Lichess' : 'Chess.com'}`); a.href = p.game.url(p.ply); a.target = '_blank'; a.rel = 'noopener'; out.append(a); }
+  if (!p.shared) { const a = el('a', `Open the game on ${session.site === 'lichess' ? 'Lichess' : 'Chess.com'}`); a.href = p.game.url(p.ply); a.onclick = () => count('review-game'); a.target = '_blank'; a.rel = 'noopener'; out.append(a); }
   let at = uci === best || !uci ? 1 : 0;
-  const step = d => { at = Math.max(0, Math.min(n, at + d)); shown = new Chess(p.fen); for (const u of bestPv.slice(0, at)) shown.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); marks = at ? mark(bestPv[at - 1], 'good') : mark(p.last, 'last'); draw(); };
-  const go = button('Next puzzle', next, 'primary'); $('controls').replaceChildren(go, button('◀ Best line', () => step(-1)), button('Best line ▶', () => step(1)), shareButton(p));
+  const step = d => {
+    if (!p.reviewed && at + d >= 0 && at + d <= n) { count('review-line'); p.reviewed = true; }
+    at = Math.max(0, Math.min(n, at + d)); shown = new Chess(p.fen); for (const u of bestPv.slice(0, at)) shown.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); marks = at ? mark(bestPv[at - 1], 'good') : mark(p.last, 'last'); draw(); };
+  const go = button('Next puzzle', nextPuzzle, 'primary'); $('controls').replaceChildren(go, button('◀ Best line', () => step(-1)), button('Best line ▶', () => step(1)), shareButton(p));
   state = 'done'; draw(); go.focus({ preventScroll: true }); status();
 }
 function status(text, error) {
@@ -476,29 +548,33 @@ function status(text, error) {
 $('form').onsubmit = e => {
   e.preventDefault(); const user = $('user').value.trim().replace(/^@/, ''), site = $('site').value; if (!user) return;
   try { localStorage.chessBlunders = JSON.stringify({ user, site }); } catch {}
-  startSession(user, site);
+  startSession(user, site, autoStart ? 'auto' : 'manual');
 };
-function startSession(user, site) {
+function startSession(user, site, reason = 'filter') {
+  count('start-' + reason + (site === 'lichess' ? '-lichess' : '-chesscom'));
   stop(); clearLink();
   const s = session = new Session(user, site); cur = null; answered = points = 0; $('intro').hidden = true;
+  s.started = performance.now(); s.delivered = 0;
   s.changed = () => { if (s === session) status(); };
-  status('Loading games…'); engine.start().then(() => s.run()).catch(err => { if (s === session) { session = null; status(err.message || 'Something went wrong. Reload the page.', true); } });
+  status('Loading games…'); engine.start().then(() => s.run()).catch(err => { if (s === session) { count('error-engine'); session = null; status(err.message || 'Something went wrong. Reload the page.', true); } });
   next();
 }
 /* ---------- Settings panel ---------- */
 function saveSettings(restart) {
-  try { localStorage.chessBlundersSettings = JSON.stringify(settings); } catch {}
+  const { phase, ...persistent } = settings;
+  try { localStorage.chessBlundersSettings = JSON.stringify(persistent); } catch {}
   if (!session) return;
   if (restart) startSession(session.user, session.site); else { session.widen(); session.rouse(); session.deliver(); }
 }
-$('phase').onchange = () => { settings.phase = $('phase').value; saveSettings(true); };
+$('phase').onchange = () => { settings.phase = $('phase').value;
+  count(({ Opening: 'filter-opening', Middlegame: 'filter-middle', Endgame: 'filter-end' })[settings.phase] || 'filter-all'); saveSettings(true); };
 function drawSettings() {
   $('phase').value = settings.phase;
   const box = $('options'); box.replaceChildren();
   for (const [k, [label, opts]] of Object.entries(OPTIONS)) {
     const l = el('label', label), i = el('select'); i.id = 'opt-' + k; l.htmlFor = i.id;
     for (const [v, t] of opts) i.append(new Option(t, v, false, v === settings[k]));
-    i.onchange = () => { settings[k] = +i.value; saveSettings(k === 'least' || k === 'recent'); };       // a new size limit means scanning again
+    i.onchange = () => { count('setting-' + k); settings[k] = +i.value; saveSettings(k === 'least' || k === 'recent'); };       // a new size limit means scanning again
     box.append(l, i);
   }
   const f = el('fieldset'); f.append(el('legend', 'Time controls'));
@@ -507,24 +583,22 @@ function drawSettings() {
     i.onchange = () => {
       const on = [...f.querySelectorAll('input:checked')].map(x => x.value);
       if (!on.length) { i.checked = true; return; }                                      // keep at least one
-      settings.speeds = on; saveSettings(true);
+      count('setting-speed'); settings.speeds = on; saveSettings(true);
     };
   }
   box.append(f);
 }
-$('reset').onclick = () => { Object.assign(settings, DEFAULTS); drawSettings(); saveSettings(true); };
+$('reset').onclick = () => { count('setting-reset'); Object.assign(settings, DEFAULTS); drawSettings(); saveSettings(true); };
 drawSettings();
 
 try { const m = JSON.parse(localStorage.chessBlunders); $('user').value = m.user; $('site').value = m.site; } catch {}
+for (const id of ['settings', 'game-details', 'feedback']) {
+  $(id).ontoggle = () => { if ($(id).open) count('open-' + id); };
+}
+let autoStart = true;
 window.addEventListener('hashchange', openLink);
 if (!openLink() && $('user').value) $('form').requestSubmit();
-
-// Count only public page loads. Never include the puzzle fragment or user input.
-if (location.origin === 'https://jadenstock.github.io' && location.pathname.startsWith('/chess-rewind/')) {
-  const view = new Image();
-  view.referrerPolicy = 'no-referrer';
-  view.src = 'https://chessrewind.goatcounter.com/count?p=/chess-rewind/';
-}
+autoStart = false;
 
 $('feedback-form').onsubmit = async event => {
   event.preventDefault();
@@ -539,6 +613,7 @@ $('feedback-form').onsubmit = async event => {
   const body = new FormData(form);
   if (!body.get('email')) body.delete('email');
   send.disabled = true;
+  count('feedback-submit');
   note.textContent = 'Sending…';
   try {
     const response = await fetch(form.action, {
@@ -546,8 +621,10 @@ $('feedback-form').onsubmit = async event => {
     });
     if (!response.ok || !(await response.json()).success) throw new Error();
     if ($('message').value === body.get('message') && $('reply').value === (body.get('email') || '')) form.reset();
+    count('feedback-success');
     note.textContent = 'Thanks, your feedback was sent.';
   } catch {
+    count('feedback-failure');
     note.className = 'error';
     note.textContent = 'Couldn’t send feedback. Your message is still here. Please try again.';
   } finally {
