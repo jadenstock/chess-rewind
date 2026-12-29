@@ -23,7 +23,7 @@ input{flex:1 1 180px;max-width:280px;min-width:0}button{cursor:pointer}button:di
 details{margin:0 0 12px}summary{cursor:pointer;color:var(--muted);padding:6px 0}
 #options{display:grid;grid-template-columns:minmax(0,max-content) minmax(0,260px);gap:8px 16px;align-items:center;margin:8px 0 12px}#options select{width:100%}
 fieldset{grid-column:1/-1;border:0;padding:0;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:4px 18px}legend{padding:0}fieldset label{display:flex;align-items:center;gap:8px;min-height:36px}fieldset input{min-height:0;width:18px;height:18px;flex:none}
-#controls input{flex:1 1 100%;max-width:none}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.tools .button{margin:0}#share input{max-width:100%}#menu{display:none}#result{overflow-anchor:none}
 @media(max-width:560px){#options{grid-template-columns:1fr;gap:4px}#options select{margin-bottom:8px}}
 .filters{display:flex;align-items:center;gap:10px}
 .filters select{padding:5px 9px;min-height:36px}
@@ -70,3 +70,35 @@ button.row:hover,button.row[aria-expanded=true]{background:var(--card)}button.ro
 button.row span:first-child:before{content:"▸ ";color:var(--muted)}button.row[aria-expanded=true] span:first-child:before{content:"▾ "}
 .line{display:flex;flex-wrap:wrap;gap:4px;padding:4px 0 12px}.line button{min-height:36px;padding:4px 9px}
 .line button[aria-current=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+
+/* Phones: board stays at the top, buttons stay at the bottom, and the form folds away during a puzzle. */
+@media(max-width:760px) and (orientation:portrait),(max-width:760px) and (min-height:501px),(max-height:500px) and (orientation:landscape) and (max-width:1000px){
+  main:has(#play:not([hidden])){padding:8px 12px 32px}
+  main:has(#play:not([hidden])) header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between}
+  main:has(#play:not([hidden])) h1{font-size:19px;margin:0}
+  main:has(#play:not([hidden])) #menu{display:block;font-size:14px;padding:6px 10px}
+  main:has(#play:not([hidden])) header>:not(h1,#menu){flex-basis:100%}
+  main:has(#play:not([hidden])) #menu[aria-expanded=false]~:not(#status){display:none}
+  main:has(#play:not([hidden])) #status{font-size:13px;margin:2px 0 4px}
+}
+@media(max-width:760px) and (orientation:portrait),(max-width:760px) and (min-height:501px){
+  main:has(#play:not([hidden])){padding-bottom:130px}
+  #play{display:block;margin-top:0}
+  #surface{--w:min(100% + 24px,max(280px,100svh - 190px));width:var(--w);margin-inline:calc(50% - var(--w)/2);z-index:2}
+  #side{display:flex;flex-direction:column;padding-top:8px}
+  #attempts,#meta,#game-details,.tools{order:1}#attempts{margin:4px 0 10px}#guide{order:2}
+  #side:has(button.row) #turn{display:none}
+  #result p{margin-bottom:6px}#result .verdict{margin:4px 0}
+  #controls{position:fixed;inset:auto 0 0;z-index:5;margin:0;min-height:61px;padding:8px 12px max(8px,env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
+  #controls button{flex:1 1 auto;padding:9px 8px;white-space:nowrap;touch-action:manipulation}
+  #controls .primary:first-child:not(:last-child){flex-basis:100%}
+}
+@media(max-width:760px) and (min-height:540px){#surface{position:sticky;top:0}}
+@media(pointer:coarse){#guide{display:none}}
+/* Phones held sideways: board on the left, text and buttons on the right. */
+@media(max-height:500px) and (orientation:landscape) and (max-width:1000px){
+  #play{grid-template-columns:min(50%,100svh - 8px) minmax(0,1fr);gap:16px;margin:0}
+  #surface{position:sticky;top:0}
+  #controls{position:sticky;bottom:0;z-index:1;margin:0;padding:8px 0;background:var(--bg)}
+  #controls button{padding:9px 8px;touch-action:manipulation}
+}

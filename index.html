@@ -29,12 +29,13 @@
 }
 </script>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>♟️</text></svg>">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
 <main>
 <header>
   <h1>Chess Rewind</h1>
+  <button id="menu" type="button" aria-expanded="false">Player &amp; settings</button>
   <p id="intro">Enter your Lichess or Chess.com username to get free chess puzzles from your own games. No sign-up required. <a href="#p=rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR_b_KQkq_-_0_2&amp;l=g2g4">Try a sample puzzle as Black</a>.</p>
   <form id="form">
     <label for="user">Username</label>
@@ -66,7 +67,7 @@
     </details>
     <div id="result" aria-live="polite"></div>
     <div id="controls"></div>
-    <a id="analyze" class="button" target="_blank" rel="noopener noreferrer">Analyze on Lichess ↗</a>
+    <div class="tools"><a id="analyze" class="button" target="_blank" rel="noopener noreferrer">Analyze on Lichess ↗</a><span id="share"></span></div>
     <div id="attempts" aria-live="polite" hidden></div>
     <p class="muted" id="guide">Tap or drag to move. Right-click to circle a square, right-drag to draw an arrow. Click to clear.</p>
   </div>
@@ -98,6 +99,6 @@
   <p>Built by <a href="https://jadenstock.github.io/">Jaden Stock</a>. Uses <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a>, <a href="https://github.com/jhlywa/chess.js">chess.js</a> and Colin M.L. Burnett's chess pieces. Free software under the GPL: <a href="https://github.com/jadenstock/chess-rewind">source code</a>.</p>
 </footer>
 </main>
-<script type="module" src="app.js?v=16"></script>
+<script type="module" src="app.js?v=17"></script>
 </body>
 </html>

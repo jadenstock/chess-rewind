@@ -414,16 +414,15 @@ function skip() { count('puzzle-skip'); next(); }
 function nextPuzzle() { count('puzzle-next'); next(); }
 
 function recordAttempt(p, uci) {
-  const attempts = p.attempts;
+  const attempts = p.attempts;                                 // each move is listed once, however often it is tried
   if (attempts.has(uci)) count('attempt-repeat');
-  attempts.set(uci, (attempts.get(uci) || 0) + 1);
-  const total = [...attempts.values()].reduce((a, b) => a + b, 0);
+  attempts.add(uci);
   const box = $('attempts');
   box.hidden = false;
-  box.replaceChildren(el('strong', 'Attempts · ' + total));
-  for (const [move, times] of attempts) {
+  box.replaceChildren(el('strong', 'Tried'));
+  for (const move of attempts) {
     const original = move === p.played ? ' · played in game' : '';
-    box.append(el('span', san(p.fen, move) + (times > 1 ? ' ×' + times : '') + original));
+    box.append(el('span', san(p.fen, move) + original));
   }
 }
 const heading = p => `${p.game.color === 'white' ? 'White' : 'Black'} to move. What do you play?`;
@@ -442,13 +441,19 @@ function show(p) {
     $('ratings').textContent = `Your rating: ${p.game.rating ?? 'unavailable'} · Opponent: ${p.game.opponent ?? 'unavailable'}`;
   }
   if (!p.attempts) {
-    p.attempts = new Map();
+    p.attempts = new Set();
     $('attempts').hidden = true;
     $('attempts').replaceChildren();
     count(p.shared ? (location.hash === $('intro').querySelector('a').hash ? 'puzzle-sample' : 'puzzle-shared') : 'puzzle-own');
   }
-  $('result').replaceChildren(); playControls(p); draw(); status();
+  $('share').replaceChildren(shareButton(p));
+  $('result').replaceChildren(); playControls(p); draw(); status(); toBoard();
 }
+/* On phones the board sticks to the top and the buttons to the bottom, so start each step with the text between them in view. */
+const phone = matchMedia('(max-width:760px),(max-height:500px) and (orientation:landscape) and (max-width:1000px)');
+function toBoard() { if (phone.matches && !$('menu').matches('[aria-expanded=true]')) $('play').scrollIntoView(); }
+function menu(open) { $('menu').setAttribute('aria-expanded', open); }
+$('menu').onclick = () => { const open = $('menu').getAttribute('aria-expanded') !== 'true'; menu(open); if (!open) toBoard(); };
 function playControls(p) {
   const hint = button(p.hints ? 'Another hint' : 'Hint', async () => {
     hint.disabled = true;
@@ -465,7 +470,7 @@ function playControls(p) {
   });
   hint.disabled = p.hints === 2;
   const ask = p.missed ? [button('Why not my move?', () => why(p), 'primary')] : [];
-  $('controls').replaceChildren(...ask, hint, button('Show me', () => answer(null)), button('Skip', skip), shareButton(p));
+  $('controls').replaceChildren(...ask, hint, button('Show me', () => answer(null)), button('Skip', skip));
 }
 const after = (fen, u) => { const c = new Chess(fen); c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); return c; };
 const lessonBox = l => { const d = el('div', null, 'lesson'); d.append(el('p', l.what), el('p', 'Next time: ' + l.remember, 'remember')); return d; };
@@ -494,7 +499,7 @@ document.addEventListener('keydown', e => {
 /* ---------- Why not my move? The player finds the opponent's reply to their own mistake. ---------- */
 async function why(p) {
   const u = p.missed, t = turn, c = after(p.fen, u), name = san(p.fen, u);
-  state = 'check'; sel = null; shown = c; marks = mark(u, 'last'); draw();
+  state = 'check'; sel = null; shown = c; marks = mark(u, 'last'); draw(); toBoard();
   $('controls').replaceChildren(); $('result').replaceChildren(el('p', 'Looking at replies…', 'muted'));
   let lines = p.replies.get(u);
   if (!lines) {
@@ -546,13 +551,13 @@ function showReply(line, how) {
   out.append(l ? lessonBox(l) : el('p', teach.outcome(p.fen, [d.u, ...pv], me, line.mate)));
   const v = openLine(p.fen, [d.u, ...pv], 2, 'bad'), go = button('Rewind and try again', () => rewind(p), 'primary');
   out.append(el('p', 'Click a move to jump to it.', 'muted small'), v.box);
-  $('controls').replaceChildren(go, v.back, v.on); v.go(2); go.focus({ preventScroll: true });
+  $('controls').replaceChildren(v.back, v.on, go); v.go(2); go.focus({ preventScroll: true });
 }
 function rewind(p) {
   drill = viewer = null; state = 'play'; sel = null; shown = new Chess(p.fen); marks = mark(p.last, 'last');
   $('turn').textContent = heading(p);
   $('result').replaceChildren(el('p', p.lesson ? 'Keep in mind: ' + p.lesson.remember : 'Same position. What would you play instead?'));
-  playControls(p); draw();
+  playControls(p); draw(); toBoard();
 }
 /* After solving: what the solution did that the mistake did not. Needs a verified reason. */
 function takeaway(p, uci, moves, top) {
@@ -595,7 +600,7 @@ function openLink() {
 function stop() { if (session) { session.stopped = true; session.rouse(); session.wake?.(); session = null; } }
 
 async function answer(uci) {
-  const p = cur, t = turn; state = 'check'; sel = null;
+  const p = cur, t = turn; state = 'check'; sel = null; toBoard();
   const play = u => { shown = new Chess(p.fen); shown.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); };
   if (uci) { play(uci); marks = mark(uci, 'last'); draw(); }
   $('controls').replaceChildren(); $('result').replaceChildren(el('p', 'Checking…', 'muted'));
@@ -631,17 +636,17 @@ async function answer(uci) {
   }
   else { count(p.attempts.size ? 'reveal-after-try' : 'reveal-direct'); out.append(el('p', `The best move is ${san(p.fen, best)}.`, 'verdict')); play(best); marks = mark(best, 'good'); }
   const learned = takeaway(p, uci || best, moves, top); if (learned) out.append(learned);
-  const list = ranked.slice(0, 3).map(r => r[0]); for (const u of [uci, p.played, ...p.attempts.keys()]) if (u && moves.has(u) && !list.includes(u)) list.push(u);
+  const list = ranked.slice(0, 3).map(r => r[0]); for (const u of [uci, p.played, ...p.attempts]) if (u && moves.has(u) && !list.includes(u)) list.push(u);
   out.append(el('p', 'Your winning chances after each move', 'chances'), el('p', 'Stockfish’s estimate. 50% is an even game. Click a move to see what follows.', 'muted small'));
   const rows = new Map(), controls = $('controls');
   const open = u => {
     viewer?.box.remove();
     const v = openLine(p.fen, moves.get(u).pv, 1, verdict(loss(u))[1] === 'g' ? 'good' : 'bad');
     for (const [k, row] of rows) row.setAttribute('aria-expanded', k === u);
-    rows.get(u).after(v.box); controls.replaceChildren(go, v.back, v.on, shareButton(p)); v.go(1);
+    rows.get(u).after(v.box); controls.replaceChildren(v.back, v.on, go); v.go(1);
   };
   list.forEach((u, i) => {
-    const row = button('', () => open(u), 'row'), who = u === uci && u === p.played ? (p.shared ? ' (you, and in the game)' : ' (you, now and in the game)') : u === uci ? (p.shared ? ' (you)' : ' (you, now)') : u === p.played ? (p.shared ? ' (played in the game)' : ' (you, in the game)') : '';
+    const row = button('', () => { const y = row.getBoundingClientRect().top; open(u); scrollBy(0, row.getBoundingClientRect().top - y); }, 'row'), who = u === uci && u === p.played ? (p.shared ? ' (you, and in the game)' : ' (you, now and in the game)') : u === uci ? (p.shared ? ' (you)' : ' (you, now)') : u === p.played ? (p.shared ? ' (played in the game)' : ' (you, in the game)') : '';
     row.append(el('span', (i < 3 ? `${i + 1}. ` : '') + san(p.fen, u) + who), el('span', `${verdict(loss(u))[0]} · ${chances(moves.get(u))}%`, verdict(loss(u))[1])); rows.set(u, row); out.append(row);
   });
   if (!p.shared) { const a = el('a', `Open the game on ${session.site === 'lichess' ? 'Lichess' : 'Chess.com'}`); a.href = p.game.url(p.ply); a.onclick = () => count('review-game'); a.target = '_blank'; a.rel = 'noopener'; out.append(a); }
@@ -661,6 +666,7 @@ function status(text, error) {
 $('form').onsubmit = e => {
   e.preventDefault(); const user = $('user').value.trim().replace(/^@/, ''), site = $('site').value; if (!user) return;
   try { localStorage.chessBlunders = JSON.stringify({ user, site }); } catch {}
+  menu(false); $('settings').open = false;
   startSession(user, site, autoStart ? 'auto' : 'manual');
 };
 function startSession(user, site, reason = 'filter') {
@@ -706,7 +712,7 @@ drawSettings();
 
 try { const m = JSON.parse(localStorage.chessBlunders); $('user').value = m.user; $('site').value = m.site; } catch {}
 for (const id of ['settings', 'game-details', 'feedback']) {
-  $(id).ontoggle = () => { if ($(id).open) count('open-' + id); };
+  $(id).ontoggle = () => { if ($(id).open) { count('open-' + id); if (id === 'settings') menu(true); } };
 }
 let autoStart = true;
 window.addEventListener('hashchange', openLink);
