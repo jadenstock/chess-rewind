@@ -1,5 +1,6 @@
 import { Chess } from './vendor/chess.js';
 import * as teach from './teach.js?v=1';
+import * as openings from './openings.js?v=1';
 
 const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
@@ -107,7 +108,7 @@ async function* lichessGames(user) {
   let until = '';
   const perf = settings.speeds.map(k => k === 'long' ? 'classical,correspondence' : k).join();
   for (;;) {
-    const r = await get(`https://lichess.org/api/games/user/${encodeURIComponent(user)}?max=100&perfType=${perf}${until}`, { Accept: 'application/x-ndjson' });
+    const r = await get(`https://lichess.org/api/games/user/${encodeURIComponent(user)}?max=100&opening=true&perfType=${perf}${until}`, { Accept: 'application/x-ndjson' });
     const reader = r.body.pipeThrough(new TextDecoderStream()).getReader(); let buf = '', n = 0, last = 0;
     for (;;) {
       const { done, value } = await reader.read(); buf += done ? '\n' : value;
@@ -116,7 +117,8 @@ async function* lichessGames(user) {
         if (!line.trim()) continue;
         const g = JSON.parse(line); n++; last = g.createdAt;
         const color = g.players.white.user?.id === user.toLowerCase() ? 'white' : 'black', p = g.players[color];
-        if (g.variant === 'standard' && g.moves) yield { id: g.id, url: ply => `https://lichess.org/${g.id}/${color}#${ply}`, moves: g.moves.split(' '), color, rating: p.rating, opponent: g.players[color === 'white' ? 'black' : 'white'].rating, speed: g.speed, time: g.createdAt };
+        if (g.variant === 'standard' && g.moves) yield { id: g.id, url: ply => `https://lichess.org/${g.id}/${color}#${ply}`, moves: g.moves.split(' '), color, rating: p.rating, opponent: g.players[color === 'white' ? 'black' : 'white'].rating, speed: g.speed, time: g.createdAt,
+          opening: g.opening?.name, result: g.winner ? +(g.winner === color) : .5 };
       }
       if (done) break;
     }
@@ -134,7 +136,8 @@ async function* chesscomGames(user) {
       if (g.rules !== 'chess' || !g.pgn || !settings.speeds.includes(speedGroup(g.time_class))) continue;
       const c = new Chess(); try { c.loadPgn(g.pgn); } catch { continue; }
       const color = g.white.username.toLowerCase() === user.toLowerCase() ? 'white' : 'black';
-      n++; yield { id: g.url, url: () => g.url, moves: c.history(), color, rating: g[color].rating, opponent: g[color === 'white' ? 'black' : 'white'].rating, speed: g.time_class, time: g.end_time * 1000 };
+      n++; yield { id: g.url, url: () => g.url, moves: c.history(), color, rating: g[color].rating, opponent: g[color === 'white' ? 'black' : 'white'].rating, speed: g.time_class, time: g.end_time * 1000,
+        opening: openings.nameFromLink(g.eco || c.getHeaders().ECOUrl), result: g[color].result === 'win' ? 1 : g[color === 'white' ? 'black' : 'white'].result === 'win' ? 0 : .5 };
     }
     if (n >= 100) { n = 0; yield null; }
   }
@@ -400,9 +403,9 @@ async function next() {
   const p = await s.next(); if (s !== session || t !== turn) return;
   if (!p) {
     if (!s.error) count(s.found ? 'feed-exhausted' : s.total ? 'feed-no-matches' : 'feed-no-games');
-    cur = null; $('play').hidden = true; status(); return;
+    cur = null; $('play').hidden = true; if (s.practice) showReport('Practice finished' + (answered ? `: ${firsts} of ${answered} solved on the first try.` : '.')); else status(); return;
   }
-  if (!s.delivered) {
+  if (!s.delivered && !s.practice) {
     const seconds = (performance.now() - s.started) / 1000;
     count(seconds < 5 ? 'ready-under-5s' : seconds < 15 ? 'ready-5-15s' : 'ready-15s-plus');
   }
@@ -446,7 +449,7 @@ function show(p) {
     $('attempts').replaceChildren();
     count(p.shared ? (location.hash === $('intro').querySelector('a').hash ? 'puzzle-sample' : 'puzzle-shared') : 'puzzle-own');
   }
-  $('share').replaceChildren(shareButton(p));
+  $('share').replaceChildren(shareButton(p)); $('back').hidden = !session?.practice;
   $('result').replaceChildren(); playControls(p); draw(); status(); toBoard();
 }
 /* On phones the board sticks to the top and the buttons to the bottom, so start each step with the text between them in view. */
@@ -587,7 +590,7 @@ function shareButton(p) {
 const clearLink = () => { if (location.hash) history.replaceState(null, '', location.pathname + location.search); };
 function openLink() {
   const q = new URLSearchParams(location.hash.slice(1)), at = q.get('p'); if (!at) return false;
-  stop(); turn++; answered = firsts = 0; sel = null;
+  stop(); closeReport(); turn++; answered = firsts = 0; sel = null;
   try {
     const fen = at.replaceAll('_', ' '), c = new Chess(fen), legal = c.moves({ verbose: true }).map(m => m.lan);
     if (!legal.length || c.isInsufficientMaterial() || c.isAttacked(c.findPiece({ type: 'k', color: c.turn() === 'w' ? 'b' : 'w' })[0], c.turn())) throw 0;
@@ -658,6 +661,7 @@ function status(text, error) {
   if (text) { box.textContent = text; return; }
   const summary = answered ? `${firsts} of ${answered} solved on the first try` : '';
   if (!s) { box.textContent = summary; return; }
+  if (s.practice) { box.textContent = `${s.practice} · position ${s.delivered} of ${s.total}` + (summary ? ' · ' + summary : ''); return; }
   if (!cur && s.error && !s.found) return status(s.error.message, true);
   if (!cur && s.finished) return status(!s.total ? 'No standard games found for this player.' : s.found ? 'That is every position found in your games. Press Get puzzles to go again.' : 'No matching mistakes found. Try another phase or loosen the filters.');
   if (!cur) return status(s.total ? `Finding puzzles… ${s.scanned} game${s.scanned === 1 ? '' : 's'} checked` : 'Loading games…');
@@ -671,13 +675,90 @@ $('form').onsubmit = e => {
 };
 function startSession(user, site, reason = 'filter') {
   count('start-' + reason + (site === 'lichess' ? '-lichess' : '-chesscom'));
-  stop(); clearLink();
+  stop(); clearLink(); closeReport();
   const s = session = new Session(user, site); cur = null; answered = firsts = 0; $('intro').hidden = true;
   s.started = performance.now(); s.delivered = 0;
   s.changed = () => { if (s === session) status(); };
   status('Loading games…'); engine.start().then(() => s.run()).catch(err => { if (s === session) { count('error-engine'); session = null; status(err.message || 'Something went wrong. Reload the page.', true); } });
   next();
 }
+/* ---------- Opening report: where the player first goes wrong in each opening, and practice from those positions ---------- */
+let report = null;
+const leastSlip = () => Math.max(7, 7 / settings.strict);      // just past what the puzzle would accept as a good move
+function closeReport() { if (report) report.stopped = true; $('report').hidden = true; }
+$('openings').onclick = async () => {
+  const user = $('user').value.trim().replace(/^@/, ''), site = $('site').value;
+  if (!user) { $('user').reportValidity(); return; }
+  count('openings-report'); menu(false); $('settings').open = false;
+  try { localStorage.chessBlunders = JSON.stringify({ user, site }); } catch {}
+  stop(); clearLink(); closeReport(); turn++; cur = null; answered = firsts = 0; $('play').hidden = true; $('intro').hidden = true;
+  const r = report = { user, site, results: [], total: 0, stopped: false, open: new Set() };
+  const say = (text, error) => { if (r === report && !r.stopped) status(text, error); };
+  say('Loading games…');
+  try {
+    const games = [], cache = new Map();
+    for await (const g of (site === 'lichess' ? lichessGames : chesscomGames)(user)) {
+      if (r.stopped) return;
+      if (!g) { if (games.length >= 50) break; continue; }      // one batch is enough: recent openings matter most
+      if (settings.speeds.includes(speedGroup(g.speed)) && g.moves.length >= 10) games.push(g);
+    }
+    if (!games.length) return say('No standard games found for this player.');
+    r.total = games.length; const queue = [...games]; $('report').hidden = false; drawReport(r);
+    await Promise.all(scanners.map(async e => {
+      await e.start();
+      while (queue.length && !r.stopped) {
+        const x = await openings.firstSlip(queue.shift(), e, cache, winChance, leastSlip(), () => r.stopped);
+        if (r.stopped) return;
+        if (x) r.results.push(x); else r.total--;
+        say(`Checking openings… ${r.results.length} of ${r.total} games`);
+        if (r.results.length % 10 === 0) drawReport(r);
+      }
+    }));
+    if (r.stopped) return;
+    r.done = true; drawReport(r); say(`Checked the first ${openings.MOVES} moves of ${r.results.length} recent games.`);
+  } catch (e) { count('error-openings'); say(e instanceof Shown ? e.message : 'Something went wrong while checking openings. Try again.', true); }
+};
+function showReport(text) { stop(); report.stopped = false; $('report').hidden = false; drawReport(report); status(text); }
+function drawReport(r) {
+  if (r !== report || r.stopped) return;
+  const box = $('report-list'), groups = openings.group(r.results); box.replaceChildren();
+  for (const color of ['white', 'black']) {
+    const all = groups.filter(o => o.color === color), often = all.filter(o => o.games.length >= 3), rare = all.length - often.length;
+    if (!all.length) continue;
+    box.append(el('h3', color === 'white' ? 'As White' : 'As Black'));
+    for (const o of often) box.append(openingRow(r, o));
+    if (rare) box.append(el('p', `${rare} more opening${rare === 1 ? '' : 's'} with only one or two games`, 'muted small'));
+  }
+}
+function openingRow(r, o) {
+  const d = el('details', null, 'opening'), s = el('summary'), id = o.color + o.name, n = o.games.length;
+  d.open = r.open.has(id); d.ontoggle = () => d.open ? r.open.add(id) : r.open.delete(id);
+  s.append(el('strong', o.name), el('span', `${n} games · scored ${Math.round(100 * o.score)}%`),
+    el('span', o.typical === Infinity ? `Usually no slip by move ${openings.MOVES}` : `First slip: usually by move ${o.typical}`, o.typical <= 5 ? 'r' : o.typical <= 8 ? 'y' : 'g'));
+  d.append(s);
+  if (o.clean) d.append(el('p', `No slip in ${o.clean} of ${n} games.`, 'muted small'));
+  if (!o.spots.length) return d;
+  const all = button(`Practice ${o.spots.length} position${o.spots.length === 1 ? '' : 's'}`, () => practice(r, o, o.spots), 'primary');
+  all.disabled = !r.done; d.append(all);                        // starting early would cut the check short
+  for (const p of o.spots.slice(0, 5)) {
+    const line = sanLine(new Chess().fen(), lans(p.game, p.ply), 99).join(' ') || 'First move';
+    const played = [...new Set(p.slips.map(x => x.san))].join(', '), avg = Math.round(p.cost / p.slips.length);
+    const b = button('', () => practice(r, o, [p]), 'spot');
+    b.append(el('span', line), el('span', `You played ${played}` + (p.reached > 1 ? ` · slipped ${p.slips.length} of ${p.reached} times here` : '') + ` · cost ${avg}% win chance`, 'muted')); b.disabled = !r.done; d.append(b);
+  }
+  if (o.spots.length > 5) d.append(el('p', `Practice includes ${o.spots.length - 5} more.`, 'muted small'));
+  return d;
+}
+function lans(g, n) { const c = new Chess(); return g.moves.slice(0, n).map(m => c.move(m).lan); }
+/* Practice uses the normal puzzle screen, fed from a fixed list. */
+function practice(r, o, spots) {
+  count('openings-practice'); stop(); r.stopped = true; $('report').hidden = true; answered = firsts = 0;
+  const queue = spots.map(s => ({ key: 0, game: s.game, ply: s.ply, fen: s.fen, last: s.last, played: s.played, loss: s.loss }));
+  session = { user: r.user, site: r.site, practice: o.name, total: queue.length, delivered: 0, found: queue.length, started: performance.now(),
+    next: async () => queue.shift() ?? null, rouse() {}, widen() {}, deliver() {} };
+  engine.start().then(next).catch(err => status(err.message, true));
+}
+$('back').onclick = () => { turn++; cur = null; state = 'idle'; $('play').hidden = true; showReport(); };
 /* ---------- Settings panel ---------- */
 function saveSettings(restart) {
   const { phase, ...persistent } = settings;

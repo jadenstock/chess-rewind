@@ -102,3 +102,10 @@ button.row span:first-child:before{content:"▸ ";color:var(--muted)}button.row[
   #controls{position:sticky;bottom:0;z-index:1;margin:0;padding:8px 0;background:var(--bg)}
   #controls button{padding:9px 8px;touch-action:manipulation}
 }
+
+/* Opening report */
+#report{max-width:760px}#report h3{font-size:16px;margin:18px 0 6px}
+.opening{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:0 14px;margin:0 0 8px}.opening[open]{padding-bottom:12px}
+.opening summary{display:flex;flex-wrap:wrap;gap:2px 16px;align-items:baseline;color:var(--ink);padding:11px 0}
+.opening summary strong{flex:1 1 220px}.opening summary span{font-size:14px}
+button.spot{display:block;width:100%;text-align:left;margin-top:8px;font-size:15px}button.spot span{display:block}button.spot .muted{font-size:14px}

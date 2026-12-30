@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://chessrewind.goatcounter.com/count; connect-src 'self' https://lichess.org https://api.chess.com https://api.web3forms.com/submit; object-src 'none'; base-uri 'none'; form-action https://api.web3forms.com/submit">
 <title>Chess Rewind – Chess puzzles from your own games</title>
-<meta name="description" content="Turn your Lichess or Chess.com games into free chess puzzles. Replay mistakes, see why they fail and compare moves with Stockfish. No sign-up required.">
+<meta name="description" content="Turn your Lichess or Chess.com games into free chess puzzles. Replay mistakes, see why they fail and find where your openings go wrong. No sign-up required.">
 <link rel="canonical" href="https://jadenstock.github.io/chess-rewind/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://jadenstock.github.io/chess-rewind/">
@@ -29,7 +29,7 @@
 }
 </script>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>♟️</text></svg>">
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
 <main>
@@ -43,6 +43,7 @@
     <label for="site">Site</label>
     <select id="site"><option value="lichess">Lichess</option><option value="chesscom">Chess.com</option></select>
     <button class="primary" type="submit">Get puzzles</button>
+    <button id="openings" type="button">Opening report</button>
   </form>
   <div class="filters">
     <label for="phase">Game phase</label>
@@ -55,6 +56,11 @@
   </details>
   <p id="status" role="status"></p>
 </header>
+<section id="report" hidden>
+  <h2>Your openings</h2>
+  <p class="muted">A slip is your first move that hands your opponent an edge, even a small one. The later it comes, the longer you stayed on track. Results from a handful of games can be luck.</p>
+  <div id="report-list"></div>
+</section>
 <section id="play" hidden>
   <div id="surface"><div id="board"></div><canvas id="arrows" width="800" height="800" aria-hidden="true"></canvas></div>
   <div id="side">
@@ -67,7 +73,7 @@
     </details>
     <div id="result" aria-live="polite"></div>
     <div id="controls"></div>
-    <div class="tools"><a id="analyze" class="button" target="_blank" rel="noopener noreferrer">Analyze on Lichess ↗</a><span id="share"></span></div>
+    <div class="tools"><a id="analyze" class="button" target="_blank" rel="noopener noreferrer">Analyze on Lichess ↗</a><span id="share"></span><button id="back" type="button" hidden>Opening report</button></div>
     <div id="attempts" aria-live="polite" hidden></div>
     <p class="muted" id="guide">Tap or drag to move. Right-click to circle a square, right-drag to draw an arrow. Click to clear.</p>
   </div>
@@ -93,12 +99,14 @@
   <p>Stockfish runs in your browser and looks for moves that cost you a chance to win. You get the position just before your mistake. Try a different move, ask for a hint or play through the lines for good and bad moves.</p>
   <h2>Why was my move a mistake?</h2>
   <p>After a miss, press “Why not my move?” and play your opponent’s best reply yourself. When the board shows a clear reason, such as a fork or a piece left unguarded, you get a short explanation. These come from fixed rules, not AI, so they can miss things. Otherwise you see the moves that follow.</p>
+  <h2>Where do I go wrong in my chess openings?</h2>
+  <p>Press “Opening report” to check the first 12 moves of about 100 recent games. For each opening you’ve played at least three times, it shows your score and when you usually make your first slip: a move that costs about 7% or more of your winning chances. Then practice those positions as puzzles. Stockfish judges the moves, not an opening book, so a sound gambit can be marked as a slip.</p>
   <p>Choose opening, middlegame or endgame to focus your practice. Advanced settings let you pick time controls and give more weight to recent games or bigger mistakes.</p>
   <p>Your browser sends your username only to the chess site you select. It remembers your username, settings and the last 40 position fingerprints to reduce repeats. GoatCounter counts page views and actions such as attempts, hints and skips. It receives no usernames, moves, ratings, puzzle links or feedback text. Shared links include the position and recent moves, without player names or game links. “Analyze on Lichess” opens the position on lichess.org when you click it.</p>
   <p>More ways to practice your mistakes · <a href="https://blunder-board.netlify.app/">Blunder Board</a> · <a href="https://chessrank.org/blunder-puzzles">ChessRank</a> · <a href="https://flawchess.com/">FlawChess</a></p>
   <p>Built by <a href="https://jadenstock.github.io/">Jaden Stock</a>. Uses <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a>, <a href="https://github.com/jhlywa/chess.js">chess.js</a> and Colin M.L. Burnett's chess pieces. Free software under the GPL: <a href="https://github.com/jadenstock/chess-rewind">source code</a>.</p>
 </footer>
 </main>
-<script type="module" src="app.js?v=17"></script>
+<script type="module" src="app.js?v=18"></script>
 </body>
 </html>
